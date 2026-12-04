@@ -62,10 +62,17 @@ export interface Sesion {
   expiraEn: number | null;
 }
 
+/** Fila de la tabla `mesas`. */
+export interface Mesa {
+  id: number;
+  numero: number;
+}
+
 /** Fila de la tabla `pedidos`. */
 export interface Pedido {
   id: number;
   mesa: string | null;
+  mesa_id?: number | null;
   cliente: string | null;
   estado: string;
   total: Numerico;

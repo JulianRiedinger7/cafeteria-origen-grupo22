@@ -102,4 +102,26 @@ export async function inicializarBase(): Promise<void> {
       ],
     );
   }
+
+  // --- Mesas ----------------------------------------------------------------
+  try {
+    for (let numero = 1; numero <= 12; numero += 1) {
+      await db.query(
+        `INSERT INTO mesas (numero)
+         VALUES ($1)
+         ON CONFLICT (numero) DO NOTHING`,
+        [numero],
+      );
+    }
+  } catch (err) {
+    const codigoPg = (err as { code?: string }).code;
+    if (codigoPg === '42P01') {
+      console.warn(
+        '[init] La tabla "mesas" no existe en este volumen de PostgreSQL. ' +
+          'Ejecutá `docker compose down -v && docker compose up -d --build` para recrear el esquema.',
+      );
+    } else {
+      throw err;
+    }
+  }
 }
