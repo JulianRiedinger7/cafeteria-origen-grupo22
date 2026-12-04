@@ -3,7 +3,7 @@
 - **Rama:** `feat/001-endpoint-graphql`
 - **Responsable:** Integrante 1
 - **Revisor:** _<Integrante 2 o Integrante 3>_
-- **Estado:** Aprobada para implementación incremental (TDD)
+- **Estado:** Implementada (verificada con TDD)
 
 ## 1. Resumen y objetivo
 
