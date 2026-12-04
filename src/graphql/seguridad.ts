@@ -1,5 +1,7 @@
 import { GraphQLError } from 'graphql';
 import { ZodError, type ZodType } from 'zod';
+import type { Rol, UsuarioSesion } from '../tipos';
+import type { ContextoGraphQL } from './contexto';
 
 /**
  * Códigos de error oficiales del contrato GraphQL (`extensions.code`).
@@ -65,4 +67,27 @@ export function validarConZod<T>(esquema: ZodType<T>, datos: unknown): T {
     }
     throw err;
   }
+}
+
+/** Exige que exista una sesión activa en el contexto y devuelve el usuario. */
+export function exigirSesion(contexto: ContextoGraphQL): UsuarioSesion {
+  if (!contexto.usuario) {
+    throw errorNoAutenticado();
+  }
+  return contexto.usuario;
+}
+
+/**
+ * Exige sesión activa y comprueba que el rol pertenezca a la lista blanca
+ * permitida. Debe usarse en cada resolver sensible (incluidos campos anidados).
+ */
+export function exigirRol(
+  contexto: ContextoGraphQL,
+  rolesPermitidos: readonly Rol[],
+): UsuarioSesion {
+  const usuario = exigirSesion(contexto);
+  if (!rolesPermitidos.includes(usuario.rol)) {
+    throw errorProhibido();
+  }
+  return usuario;
 }
