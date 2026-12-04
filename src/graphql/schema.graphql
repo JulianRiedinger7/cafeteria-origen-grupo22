@@ -1,0 +1,11 @@
+# =============================================================================
+# Esquema GraphQL — Cafetería Origen (única fuente de verdad)
+# =============================================================================
+# Cada funcionalidad agrega aquí sus tipos, enums, inputs, queries y mutations
+# siguiendo SDD (specs/NNN-nombre/) y regenerando los tipos con `npm run codegen`.
+# =============================================================================
+
+type Query {
+  """Verifica que el endpoint GraphQL esté operativo."""
+  salud: String!
+}

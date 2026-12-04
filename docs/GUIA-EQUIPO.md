@@ -65,31 +65,20 @@ Aplica a las **10 funcionalidades** de GraphQL y a las **fallas nuevas 25 a 32**
    git commit -m "spec: NNN <funcionalidad>" -m "Co-Authored-By: <Agente>"
    ```
 
-### Paso 2 — Tests en rojo (`test: ... (rojo)`)
-1. Escribí los tests cubriendo **cada criterio de aceptación**, nombrando su código en el título del test:
-   - Ejemplo: `test('CA-3: rechaza cantidad 0 con BAD_USER_INPUT', ...)`
-2. Corré `npm test` (o `npm run test:seguridad`) y **verificá que los tests nuevos fallen**.
-3. Commiteá el rojo:
-   ```bash
-   git commit -m "test: NNN <funcionalidad> (rojo)" -m "Co-Authored-By: <Agente>"
-   ```
+### Paso 2 y 3 — Ciclos incrementales de TDD (`test CA-X (rojo)` → `feat CA-X (verde)`)
+No escribas todos los tests de golpe y luego todo el código junto. Repetí el ciclo **criterio por criterio** (o por unidad mínima cohesiva):
 
-### Paso 3 — Implementación mínima en verde (`feat: ... (verde)`)
-1. Actualizá `src/graphql/schema.graphql` y corré `npm run codegen`.
-2. Implementá el código mínimo (resolvers delgados + Zod + chequeo de rol + llamada a `src/services/`), **sin `any`** y **sin modificar los tests para hacerlos pasar**.
+1. **Rojo (`test:`):** escribí el test para el criterio `CA-X` nombrando su código en el título (ej.: `test('CA-3: rechaza cantidad 0 con BAD_USER_INPUT', ...)`), corré `npm test` y **verificá que falle**:
+   ```bash
+   git commit -m "test: NNN <detalle> CA-X (rojo)" -m "Co-Authored-By: <Agente>"
+   ```
+2. **Verde (`feat:`):** si aplica, actualizá `src/graphql/schema.graphql` y corré `npm run codegen`; implementá el **código mínimo** para pasar ese test (sin `any` y **sin modificar los tests para hacerlos pasar**). Verificá `npm run typecheck` y `npm test`:
    > **Regla obligatoria:** si un test está mal planteado, primero corregí la spec en un commit `spec: ...`, luego el test y recién después la implementación.
-3. Verificá todo en verde:
    ```bash
-   npm run codegen
-   npm run typecheck
-   npm test
-   npm run test:seguridad
-   npm run check:security
+   git commit -m "feat: NNN <detalle> CA-X (verde)" -m "Co-Authored-By: <Agente>"
    ```
-4. Commiteá el verde:
-   ```bash
-   git commit -m "feat: NNN <funcionalidad> (verde)" -m "Co-Authored-By: <Agente>"
-   ```
+3. **Refactor (opcional):** si hace falta limpiar código manteniendo todo en verde, commit `refactor: NNN <detalle>`.
+4. Pasá al siguiente criterio (`CA-X+1`) y repetí el ciclo hasta cubrir toda la spec. Al cerrar la rama, verificá `npm run codegen`, `npm run typecheck`, `npm test`, `npm run test:seguridad` y `npm run check:security`.
 
 ### Paso 4 — Refactor (opcional) y PR revisado
 - Si hace falta limpiar código sin cambiar comportamiento: `refactor: NNN <funcionalidad>`.
