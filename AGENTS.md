@@ -32,10 +32,11 @@ Cada funcionalidad o falla se desarrolla en su propia rama siguiendo **estrictam
    - Casos de error con su `extensions.code`.
    - Diseño (resolvers, servicios, loaders, validaciones Zod y riesgos de seguridad).
    - Tareas chicas, cada una con el test que la cubre.
-   - **Esperar revisión y aprobación del equipo antes de implementar.**
-2. `test: <funcionalidad> (rojo)` — escribir los tests cubriendo cada criterio, referenciando su código en el nombre del test (ej.: `CA-3: rechaza cantidad 0 con BAD_USER_INPUT`). Confirmar que fallan antes de implementar.
-3. `feat: <funcionalidad> (verde)` — escribir la implementación mínima que pone los tests en verde y pasar `npm run codegen` y `npm run typecheck`.
-4. `refactor: <funcionalidad>` — solo si hace falta limpiar código manteniendo todo en verde.
+   - **Esperar revisión antes de implementar.**
+2. **Ciclos incrementales de TDD (baby steps) por criterio o unidad mínima** — **NO** escribir todos los tests en rojo de golpe y después toda la implementación junta. Repetir por cada criterio (`CA-X`) o bloque cohesivo mínimo:
+   - `test: <funcionalidad> CA-X (rojo)` — escribir el test de ese criterio referenciando su código en el nombre (ej.: `CA-3: rechaza cantidad 0 con BAD_USER_INPUT`) y confirmar que **falla** antes de implementar.
+   - `feat: <funcionalidad> CA-X (verde)` — escribir la implementación mínima que pone ese test en **verde** (sin romper los anteriores) y pasar `npm run codegen` (si cambió el SDL) y `npm run typecheck`.
+   - `refactor: <funcionalidad>` — solo si hace falta limpiar código manteniendo todo en verde.
 
 ### Regla innegociable sobre tests
 > **El agente NO puede modificar un test para que pase.**
