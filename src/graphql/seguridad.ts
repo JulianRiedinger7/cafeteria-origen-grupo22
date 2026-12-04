@@ -1,4 +1,4 @@
-import { GraphQLError } from 'graphql';
+import { GraphQLError, type GraphQLFormattedError } from 'graphql';
 import { ZodError, type ZodType } from 'zod';
 import type { Rol, UsuarioSesion } from '../tipos';
 import type { ContextoGraphQL } from './contexto';
@@ -15,6 +15,21 @@ export type CodigoErrorGraphQL =
   | 'FORBIDDEN'
   | 'TOO_MANY_REQUESTS'
   | 'INTERNAL_SERVER_ERROR';
+
+const CODIGOS_ESPERADOS: ReadonlySet<string> = new Set<CodigoErrorGraphQL>([
+  'BAD_USER_INPUT',
+  'NOT_FOUND',
+  'UNAUTHENTICATED',
+  'FORBIDDEN',
+  'TOO_MANY_REQUESTS',
+]);
+
+const CODIGOS_GRAPHQL_CLIENTE: ReadonlySet<string> = new Set([
+  'GRAPHQL_PARSE_FAILED',
+  'GRAPHQL_VALIDATION_FAILED',
+  'BAD_REQUEST',
+  'OPERATION_RESOLUTION_FAILURE',
+]);
 
 export function crearErrorGraphQL(
   mensaje: string,
@@ -90,4 +105,43 @@ export function exigirRol(
     throw errorProhibido();
   }
   return usuario;
+}
+
+/**
+ * Formatea los errores de GraphQL antes de responder al cliente:
+ *  - Conserva los 5 códigos esperados sin exponer `stacktrace`.
+ *  - Convierte errores no previstos en `INTERNAL_SERVER_ERROR` genérico.
+ */
+export function formatearError(
+  errorFormateado: GraphQLFormattedError,
+  _errorOriginal: unknown,
+): GraphQLFormattedError {
+  const codigo =
+    typeof errorFormateado.extensions?.code === 'string'
+      ? errorFormateado.extensions.code
+      : 'INTERNAL_SERVER_ERROR';
+
+  if (CODIGOS_ESPERADOS.has(codigo)) {
+    return {
+      message: errorFormateado.message,
+      ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+      extensions: { code: codigo },
+    };
+  }
+
+  if (CODIGOS_GRAPHQL_CLIENTE.has(codigo)) {
+    // TODO (Falla 31): desactivar sugerencias de esquema en producción.
+    return {
+      message: errorFormateado.message,
+      ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
+      ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+      extensions: { code: 'BAD_USER_INPUT' },
+    };
+  }
+
+  return {
+    message: 'Error interno del servidor.',
+    ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+    extensions: { code: 'INTERNAL_SERVER_ERROR' },
+  };
 }
