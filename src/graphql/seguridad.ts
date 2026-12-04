@@ -1,5 +1,10 @@
-import { GraphQLError, type GraphQLFormattedError } from 'graphql';
+import {
+  GraphQLError,
+  type GraphQLFormattedError,
+  type ValidationRule,
+} from 'graphql';
 import { ZodError, type ZodType } from 'zod';
+import config from '../config';
 import type { Rol, UsuarioSesion } from '../tipos';
 import type { ContextoGraphQL } from './contexto';
 
@@ -144,4 +149,17 @@ export function formatearError(
     ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
     extensions: { code: 'INTERNAL_SERVER_ERROR' },
   };
+}
+
+export function esProduccion(): boolean {
+  return config.nodeEnv === 'production';
+}
+
+/**
+ * Reglas de validación adicionales de GraphQL.
+ * Se completan con SDD + TDD en las fallas 26 (alias), 27 (profundidad),
+ * 28 (costo) y 31 (sugerencias en producción).
+ */
+export function obtenerReglasValidacion(): ValidationRule[] {
+  return [];
 }
