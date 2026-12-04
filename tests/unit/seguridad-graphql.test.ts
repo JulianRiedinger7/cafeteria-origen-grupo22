@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   exigirRol,
   exigirSesion,
+  formatearError,
   validarConZod,
 } from '../../src/graphql/seguridad';
 import type { ContextoGraphQL } from '../../src/graphql/contexto';
@@ -79,6 +80,57 @@ describe('Seguridad GraphQL · helpers unitarios', () => {
 
       const admin = exigirRol(contextoConRol('admin'), ['admin']);
       expect(admin.rol).toBe('admin');
+    });
+  });
+
+  describe('CA-8: formatearError conserva códigos esperados y oculta detalles internos', () => {
+    test('CA-8: conserva los 5 códigos esperados y el mensaje en castellano sin stacktrace', () => {
+      const codigosEsperados = [
+        'BAD_USER_INPUT',
+        'NOT_FOUND',
+        'UNAUTHENTICATED',
+        'FORBIDDEN',
+        'TOO_MANY_REQUESTS',
+      ] as const;
+
+      for (const code of codigosEsperados) {
+        const salida = formatearError(
+          {
+            message: `Mensaje controlado para ${code}`,
+            path: ['crearPedido'],
+            extensions: {
+              code,
+              stacktrace: ['Error: traza interna en src/graphql/resolvers.ts:12:3'],
+            },
+          },
+          new Error('original'),
+        );
+
+        expect(salida.message).toBe(`Mensaje controlado para ${code}`);
+        expect(salida.path).toEqual(['crearPedido']);
+        expect(salida.extensions).toEqual({ code });
+      }
+    });
+
+    test('CA-8: convierte errores no previstos (SQL o internos) en INTERNAL_SERVER_ERROR genérico sin stacktrace', () => {
+      const salida = formatearError(
+        {
+          message: 'relation "usuarios" does not exist at SELECT * FROM usuarios',
+          path: ['reporte'],
+          extensions: {
+            code: 'INTERNAL_SERVER_ERROR',
+            stacktrace: ['Error: relation usuarios at src/db.ts:44:12'],
+          },
+        },
+        new Error('SQL boom'),
+      );
+
+      expect(salida.message).toBe('Error interno del servidor.');
+      expect(salida.path).toEqual(['reporte']);
+      expect(salida.extensions).toEqual({ code: 'INTERNAL_SERVER_ERROR' });
+      expect(JSON.stringify(salida)).not.toContain('SELECT');
+      expect(JSON.stringify(salida)).not.toContain('usuarios');
+      expect(JSON.stringify(salida)).not.toContain('stacktrace');
     });
   });
 });
