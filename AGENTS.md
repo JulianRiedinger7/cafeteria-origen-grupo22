@@ -42,8 +42,9 @@ Cada funcionalidad o falla se desarrolla en su propia rama siguiendo **estrictam
 > Si un test está mal planteado o contradice el comportamiento esperado, **primero se corrige la especificación** en un commit propio (`spec: ...`), luego se actualiza el test y recién después se implementa el código.
 
 ### Commits y Pull Requests
+- **Flujo de ramas:** todas las ramas de funcionalidad o falla salen de `dev` y se integran a `dev` mediante Pull Request revisado por otro integrante. Al finalizar el trabajo se mergea `dev` en `master`/`main`.
 - Todo commit generado o co-autorado por un agente debe incluir el trailer `Co-Authored-By:` del agente correspondiente.
-- Nunca hacer *squash* que destruya la secuencia `spec` → `test (rojo)` → `feat (verde)`.
+- Nunca hacer *squash* que destruya la secuencia `spec` → `test (rojo)` → `feat (verde)` (ni en los PRs a `dev` ni en el merge final a `master`/`main`).
 - Nunca borrar tests del TP4 sin justificar explícitamente en el PR por qué dejan de aplicar.
 
 ## 3. Reglas de errores y validación

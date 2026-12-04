@@ -19,7 +19,7 @@ specs/
 
 ## Cómo empezar una funcionalidad nueva
 
-1. Creá una rama desde `master` (ej. `feat/002-catalogo-filtros` o `fix/falla-25-introspeccion`).
+1. Creá una rama desde `dev` (ej. `feat/002-catalogo-filtros` o `fix/falla-25-introspeccion`) e integrala con un PR hacia `dev`.
 2. Copiá `specs/_plantilla/` a `specs/NNN-nombre/`.
 3. Completá `spec.md`, `plan.md` y `tasks.md` (podés apoyarte en el agente de IA, revisando cada criterio).
 4. Hacé el commit `spec: <funcionalidad>` y pedí revisión/aprobación de un compañero en el PR antes de implementar.

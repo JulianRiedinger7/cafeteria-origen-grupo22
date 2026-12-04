@@ -4,7 +4,7 @@ Guía rápida para que los 3 integrantes trabajemos en paralelo sin pisarnos y c
 
 ---
 
-## 1. Primer arranque después de bajar `feat/setup-graphql` (o `master`)
+## 1. Primer arranque después de bajar `dev` (con `feat/setup-graphql` ya mergeado)
 
 ```bash
 git pull
@@ -50,9 +50,9 @@ Elegimos **Spec-Kit** (`specs/NNN-nombre/` con `spec.md`, `plan.md` y `tasks.md`
 Aplica a las **10 funcionalidades** de GraphQL y a las **fallas nuevas 25 a 32**.
 
 ### Paso 1 — Rama nueva y especificación (`spec:`)
-1. Creá tu rama desde `master`:
-   - Funcionalidad: `git checkout -b feat/NNN-nombre` (ej. `feat/002-catalogo-filtros`)
-   - Falla nueva: `git checkout -b fix/falla-XX-nombre` (ej. `fix/falla-27-profundidad`)
+1. Creá tu rama desde `dev` (todos los PRs se integran a `dev`, y al finalizar el TP se mergea `dev` → `master`/`main`):
+   - Funcionalidad: `git checkout dev && git pull && git checkout -b feat/NNN-nombre` (ej. `feat/002-catalogo-filtros`)
+   - Falla nueva: `git checkout dev && git pull && git checkout -b fix/falla-XX-nombre` (ej. `fix/falla-27-profundidad`)
 2. Copiá `specs/_plantilla/` a `specs/NNN-nombre/` y completá `spec.md`, `plan.md` y `tasks.md`.
    - Criterios de aceptación numerados (`CA-1`, `CA-2`...) en formato *Dado / Cuando / Entonces*.
    - Fragmento de SDL que se agrega o cambia.
@@ -93,8 +93,8 @@ Aplica a las **10 funcionalidades** de GraphQL y a las **fallas nuevas 25 a 32**
 
 ### Paso 4 — Refactor (opcional) y PR revisado
 - Si hace falta limpiar código sin cambiar comportamiento: `refactor: NNN <funcionalidad>`.
-- **No hacer squash** al mergear el PR: el historial debe conservar visible la secuencia `spec:` → `test: (rojo)` → `feat: (verde)`.
-- Cada PR lo revisa y aprueba **otro integrante**.
+- Abrí el PR **hacia `dev`** y pedí revisión de otro integrante.
+- **No hacer squash** al mergear a `dev` (ni en el merge final de `dev` a `master`/`main`): el historial debe conservar visible la secuencia `spec:` → `test: (rojo)` → `feat: (verde)`.
 
 ---
 
