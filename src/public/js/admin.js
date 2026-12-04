@@ -108,9 +108,9 @@
     $('#vista-login').hidden = true;
     $('#vista-panel').hidden = false;
     setHtml($('#admin-user'),
-      'Sesi?n de <strong>' +
+      'Sesión de <strong>' +
       raw(usuario.nombre) +
-      '</strong> ? rol: <strong>' +
+      '</strong> · rol: <strong>' +
       raw(usuario.rol) +
       '</strong>');
     $('#panel-bienvenida').textContent = 'Hola, ' + usuario.nombre;
@@ -160,7 +160,7 @@
                 '</div></div>'
               );
             })
-            .join('');
+            .join(''));
         });
       });
     });
@@ -387,7 +387,7 @@
                 '</div></div>'
               );
             })
-            .join('');
+            .join(''));
         });
       });
     });

@@ -1,0 +1,18 @@
+import type { CodegenConfig } from '@graphql-codegen/cli';
+
+const config: CodegenConfig = {
+  schema: 'src/graphql/schema.graphql',
+  generates: {
+    'src/graphql/generados/resolvers-types.ts': {
+      plugins: ['typescript', 'typescript-resolvers'],
+      config: {
+        contextType: '../contexto#ContextoGraphQL',
+        useTypeImports: true,
+        strictScalars: true,
+        maybeValue: 'T | null | undefined',
+      },
+    },
+  },
+};
+
+export default config;

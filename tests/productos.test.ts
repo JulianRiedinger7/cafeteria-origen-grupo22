@@ -1,4 +1,4 @@
-import { test, before, describe } from 'node:test';
+import { test, beforeAll as before, describe } from 'vitest';
 import assert from 'node:assert/strict';
 import { agente, prepararBase, productoPorNombre } from './helpers';
 import type { ProductoConPrecio } from '../src/tipos';
