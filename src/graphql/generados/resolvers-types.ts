@@ -20,6 +20,8 @@ export type Mutation = {
   login: Usuario;
   /** Invalida la sesión en el servidor y limpia la cookie sid. */
   logout: Scalars['Boolean']['output'];
+  /** Verifica conectividad contra un host de la lista blanca sin shell (solo ADMIN). */
+  probarConexion: Scalars['Boolean']['output'];
 };
 
 
@@ -32,6 +34,11 @@ export type MutationCambiarRolArgs = {
 export type MutationLoginArgs = {
   contrasena: Scalars['String']['input'];
   usuario: Scalars['String']['input'];
+};
+
+
+export type MutationProbarConexionArgs = {
+  host: Scalars['String']['input'];
 };
 
 export type Query = {
@@ -174,6 +181,7 @@ export type MutationResolvers<ContextType = ContextoGraphQL, ParentType extends 
   cambiarRol?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationCambiarRolArgs, 'rol' | 'usuarioId'>>;
   login?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationLoginArgs, 'contrasena' | 'usuario'>>;
   logout?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  probarConexion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationProbarConexionArgs, 'host'>>;
 };
 
 export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {

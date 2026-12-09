@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { crearSesion, destruirSesion } from '../../middleware/sesion';
+import * as conexion from '../../services/conexion.service';
 import * as usuarios from '../../services/usuarios.service';
 import type { UsuarioSesion } from '../../tipos';
 import type { Resolvers } from '../generados/resolvers-types';
@@ -29,6 +30,14 @@ const esquemaIdEnteroPositivo = z
   .trim()
   .regex(/^[1-9]\d*$/, 'El id de usuario debe ser un entero positivo.')
   .transform((valor) => Number(valor));
+
+const esquemaHostPermitido = z
+  .string()
+  .trim()
+  .refine(
+    (valor): valor is conexion.HostPermitido => conexion.esHostPermitido(valor),
+    'Host no permitido.',
+  );
 
 export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
   Mutation: {
@@ -83,6 +92,12 @@ export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
         rol: actualizado.rol,
         nombre: actualizado.nombre,
       });
+    },
+
+    probarConexion: async (_parent, args, contexto) => {
+      exigirRol(contexto, ['admin']);
+      const hostSeguro = validarConZod(esquemaHostPermitido, args.host);
+      return conexion.probarConexion(hostSeguro);
     },
   },
 };

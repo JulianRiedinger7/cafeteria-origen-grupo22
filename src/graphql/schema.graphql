@@ -48,4 +48,7 @@ type Mutation {
 
   """Cambia el rol de otro usuario (solo ADMIN; no permite auto-modificarse)."""
   cambiarRol(usuarioId: ID!, rol: Rol!): Usuario!
+
+  """Verifica conectividad contra un host de la lista blanca sin shell (solo ADMIN)."""
+  probarConexion(host: String!): Boolean!
 }
