@@ -25,6 +25,9 @@ type Query {
 
   """Devuelve el usuario autenticado de la sesión actual o null si es anónimo."""
   yo: Usuario
+
+  """Lista todos los usuarios del sistema (solo ADMIN)."""
+  usuarios: [Usuario!]!
 }
 
 type Mutation {

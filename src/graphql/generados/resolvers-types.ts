@@ -30,6 +30,8 @@ export type Query = {
   __typename?: 'Query';
   /** Verifica que el endpoint GraphQL esté operativo. */
   salud: Scalars['String']['output'];
+  /** Lista todos los usuarios del sistema (solo ADMIN). */
+  usuarios: Array<Usuario>;
   /** Devuelve el usuario autenticado de la sesión actual o null si es anónimo. */
   yo?: Maybe<Usuario>;
 };
@@ -148,6 +150,7 @@ export type MutationResolvers<ContextType = ContextoGraphQL, ParentType extends 
 
 export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
   salud?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  usuarios?: Resolver<Array<ResolversTypes['Usuario']>, ParentType, ContextType>;
   yo?: Resolver<Maybe<ResolversTypes['Usuario']>, ParentType, ContextType>;
 };
 
