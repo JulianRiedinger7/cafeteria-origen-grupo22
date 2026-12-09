@@ -1,4 +1,7 @@
-import { describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import bcrypt from 'bcryptjs';
+import * as db from '../../src/db';
+import { inicializarBase } from '../../src/inicializar';
 import { crearLoaders } from '../../src/graphql/loaders';
 import { crearServidorApollo } from '../../src/graphql/servidor';
 import type { ContextoGraphQL } from '../../src/graphql/contexto';
@@ -126,6 +129,92 @@ describe('Resolvers · Sesión (yo, login, logout)', () => {
         expect(respuesta.body.singleResult.errors?.[0].message).toBe(
           'La contraseña es obligatoria.',
         );
+      }
+    });
+  });
+
+  describe('CA-3: credenciales inválidas y SQLi sin enumeración', () => {
+    const MUTATION_LOGIN = `
+      mutation Login($usuario: String!, $contrasena: String!) {
+        login(usuario: $usuario, contrasena: $contrasena) {
+          id
+          usuario
+          rol
+        }
+      }
+    `;
+
+    beforeAll(async () => {
+      await inicializarBase();
+      const hash = await bcrypt.hash('Clave_Gql_2026!', 10);
+      await db.query(
+        `INSERT INTO usuarios (username, password, rol, nombre)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (username) DO UPDATE SET password = EXCLUDED.password, rol = EXCLUDED.rol`,
+        ['gql_barista', hash, 'barista', 'Barista GraphQL'],
+      );
+    });
+
+    afterAll(async () => {
+      await db.cerrarBase();
+    });
+
+    test('CA-3: usuario inexistente y contraseña incorrecta devuelven exactamente el mismo error UNAUTHENTICATED', async () => {
+      const server = crearServidorApollo();
+
+      const respInexistente = await server.executeOperation(
+        {
+          operationName: 'Login',
+          query: MUTATION_LOGIN,
+          variables: { usuario: 'usuario_que_no_existe', contrasena: 'cualquiera' },
+        },
+        { contextValue: crearContextoPrueba(null) },
+      );
+
+      const respClaveMala = await server.executeOperation(
+        {
+          operationName: 'Login',
+          query: MUTATION_LOGIN,
+          variables: { usuario: 'gql_barista', contrasena: 'clave-equivocada' },
+        },
+        { contextValue: crearContextoPrueba(null) },
+      );
+
+      expect(respInexistente.body.kind).toBe('single');
+      expect(respClaveMala.body.kind).toBe('single');
+      if (
+        respInexistente.body.kind === 'single' &&
+        respClaveMala.body.kind === 'single'
+      ) {
+        const err1 = respInexistente.body.singleResult.errors?.[0];
+        const err2 = respClaveMala.body.singleResult.errors?.[0];
+        expect(err1?.extensions?.code).toBe('UNAUTHENTICATED');
+        expect(err2?.extensions?.code).toBe('UNAUTHENTICATED');
+        expect(err1?.message).toBe('Usuario o contraseña incorrectos.');
+        expect(err2?.message).toBe(err1?.message);
+      }
+    });
+
+    test('CA-3: rechaza payloads de inyección SQL en login con UNAUTHENTICATED sin reflejar la entrada', async () => {
+      const server = crearServidorApollo();
+
+      for (const payload of ["' OR 1=1 --", "admin'--"]) {
+        const respuesta = await server.executeOperation(
+          {
+            operationName: 'Login',
+            query: MUTATION_LOGIN,
+            variables: { usuario: payload, contrasena: 'x' },
+          },
+          { contextValue: crearContextoPrueba(null) },
+        );
+
+        expect(respuesta.body.kind).toBe('single');
+        if (respuesta.body.kind === 'single') {
+          const error = respuesta.body.singleResult.errors?.[0];
+          expect(error?.extensions?.code).toBe('UNAUTHENTICATED');
+          expect(error?.message).toBe('Usuario o contraseña incorrectos.');
+          expect(error?.message).not.toContain(payload);
+        }
       }
     });
   });
