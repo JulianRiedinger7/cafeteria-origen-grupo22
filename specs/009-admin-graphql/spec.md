@@ -3,7 +3,7 @@
 - **Rama:** `feat/009-admin-graphql`
 - **Responsable:** Integrante 1
 - **Revisor:** Equipo (revisión en PR hacia `dev`)
-- **Estado:** Aprobada para implementación incremental (TDD)
+- **Estado:** Implementada (verificada con TDD)
 
 ## 1. Resumen y objetivo
 
