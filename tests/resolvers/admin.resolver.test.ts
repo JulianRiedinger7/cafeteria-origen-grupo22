@@ -251,4 +251,159 @@ describe('Resolvers · Administración (usuarios, cambiarRol, reportePorOrigen, 
       expect(verificado[0].rol).toBe('admin');
     });
   });
+
+  describe('CA-4: Query reportePorOrigen restringida a ADMIN', () => {
+    const QUERY_REPORTE = `
+      query ReportePorOrigen($desde: String, $hasta: String) {
+        reportePorOrigen(desde: $desde, hasta: $hasta) {
+          origen
+          unidades
+          facturado
+        }
+      }
+    `;
+
+    test('CA-4: rechaza anónimo con UNAUTHENTICATED y roles no admin con FORBIDDEN', async () => {
+      const server = crearServidorApollo();
+
+      const respAnon = await server.executeOperation(
+        { operationName: 'ReportePorOrigen', query: QUERY_REPORTE },
+        { contextValue: contextoConRol(null) },
+      );
+
+      expect(respAnon.body.kind).toBe('single');
+      if (respAnon.body.kind === 'single') {
+        expect(respAnon.body.singleResult.errors?.[0].extensions?.code).toBe(
+          'UNAUTHENTICATED',
+        );
+      }
+
+      for (const rol of ['cliente', 'barista', 'mozo'] as const) {
+        const resp = await server.executeOperation(
+          { operationName: 'ReportePorOrigen', query: QUERY_REPORTE },
+          { contextValue: contextoConRol(rol) },
+        );
+
+        expect(resp.body.kind).toBe('single');
+        if (resp.body.kind === 'single') {
+          expect(resp.body.singleResult.errors?.[0].extensions?.code).toBe(
+            'FORBIDDEN',
+          );
+        }
+      }
+    });
+
+    test('CA-4: rechaza fechas inválidas, payloads SQL y rango invertido con BAD_USER_INPUT', async () => {
+      const server = crearServidorApollo();
+
+      for (const vars of [
+        { desde: 'no-es-una-fecha' },
+        { hasta: "2026-12-01'; DROP TABLE pedidos--" },
+        { desde: '2026-12-10', hasta: '2026-12-01' },
+      ]) {
+        const resp = await server.executeOperation(
+          {
+            operationName: 'ReportePorOrigen',
+            query: QUERY_REPORTE,
+            variables: vars,
+          },
+          { contextValue: contextoConRol('admin') },
+        );
+
+        expect(resp.body.kind).toBe('single');
+        if (resp.body.kind === 'single') {
+          const error = resp.body.singleResult.errors?.[0];
+          expect(error?.extensions?.code).toBe('BAD_USER_INPUT');
+          expect(error?.message).toMatch(/Fecha inválida|no puede ser posterior/);
+        }
+      }
+    });
+
+    test('CA-4: agrupa unidades y facturación por origen respetando fechas y excluyendo CANCELADO', async () => {
+      const { rows: prodCol } = await db.query<{ id: number }>(
+        "SELECT id FROM productos WHERE nombre = 'Espresso Mediano Colombia'",
+      );
+      const { rows: prodBra } = await db.query<{ id: number }>(
+        "SELECT id FROM productos WHERE nombre = 'Espresso Pocillo Brasil'",
+      );
+      const idCol = prodCol[0].id;
+      const idBra = prodBra[0].id;
+
+      // Pedido 1 (noviembre): 2 Colombia x 7360 = 14720
+      const { rows: p1 } = await db.query<{ id: number }>(
+        `INSERT INTO pedidos (mesa, cliente, estado, total, creado_en)
+         VALUES ('1', 'RepTest', 'ENTREGADO', 14720, '2026-11-15T12:00:00Z')
+         RETURNING id`,
+      );
+      await db.query(
+        `INSERT INTO pedido_items (pedido_id, producto_id, cantidad, precio_unitario)
+         VALUES ($1, $2, 2, 7360)`,
+        [p1[0].id, idCol],
+      );
+
+      // Pedido 2 (diciembre): 3 Brasil x 5020 = 15060
+      const { rows: p2 } = await db.query<{ id: number }>(
+        `INSERT INTO pedidos (mesa, cliente, estado, total, creado_en)
+         VALUES ('2', 'RepTest', 'PENDIENTE', 15060, '2026-12-05T15:00:00Z')
+         RETURNING id`,
+      );
+      await db.query(
+        `INSERT INTO pedido_items (pedido_id, producto_id, cantidad, precio_unitario)
+         VALUES ($1, $2, 3, 5020)`,
+        [p2[0].id, idBra],
+      );
+
+      // Pedido 3 (diciembre, CANCELADO): NO debe sumarse
+      const { rows: p3 } = await db.query<{ id: number }>(
+        `INSERT INTO pedidos (mesa, cliente, estado, total, creado_en)
+         VALUES ('3', 'RepTest', 'CANCELADO', 50200, '2026-12-05T16:00:00Z')
+         RETURNING id`,
+      );
+      await db.query(
+        `INSERT INTO pedido_items (pedido_id, producto_id, cantidad, precio_unitario)
+         VALUES ($1, $2, 10, 5020)`,
+        [p3[0].id, idBra],
+      );
+
+      const server = crearServidorApollo();
+
+      // Sin filtros: incluye noviembre y diciembre, excluye CANCELADO
+      const respTotal = await server.executeOperation(
+        { operationName: 'ReportePorOrigen', query: QUERY_REPORTE },
+        { contextValue: contextoConRol('admin') },
+      );
+
+      expect(respTotal.body.kind).toBe('single');
+      if (respTotal.body.kind === 'single') {
+        expect(respTotal.body.singleResult.errors).toBeUndefined();
+        const filas = respTotal.body.singleResult.data?.reportePorOrigen as Array<{
+          origen: string;
+          unidades: number;
+          facturado: number;
+        }>;
+        expect(filas).toEqual([
+          { origen: 'Brasil', unidades: 3, facturado: 15060 },
+          { origen: 'Colombia', unidades: 2, facturado: 14720 },
+        ]);
+      }
+
+      // Con filtro solo diciembre: devuelve solo Brasil (y sin el CANCELADO)
+      const respDic = await server.executeOperation(
+        {
+          operationName: 'ReportePorOrigen',
+          query: QUERY_REPORTE,
+          variables: { desde: '2026-12-01', hasta: '2026-12-05' },
+        },
+        { contextValue: contextoConRol('admin') },
+      );
+
+      expect(respDic.body.kind).toBe('single');
+      if (respDic.body.kind === 'single') {
+        expect(respDic.body.singleResult.errors).toBeUndefined();
+        expect(respDic.body.singleResult.data?.reportePorOrigen).toEqual([
+          { origen: 'Brasil', unidades: 3, facturado: 15060 },
+        ]);
+      }
+    });
+  });
 });
