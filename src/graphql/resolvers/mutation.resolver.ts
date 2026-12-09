@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { crearSesion } from '../../middleware/sesion';
+import { crearSesion, destruirSesion } from '../../middleware/sesion';
 import * as usuarios from '../../services/usuarios.service';
 import type { UsuarioSesion } from '../../tipos';
 import type { Resolvers } from '../generados/resolvers-types';
@@ -39,6 +39,16 @@ export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
       }
 
       return mapearUsuarioGraphql(usuarioSesion);
+    },
+
+    logout: (_parent, _args, contexto) => {
+      if (contexto.req) {
+        destruirSesion(contexto.req);
+      }
+      if (contexto.res) {
+        contexto.res.clearCookie('sid', { path: '/' });
+      }
+      return true;
     },
   },
 };

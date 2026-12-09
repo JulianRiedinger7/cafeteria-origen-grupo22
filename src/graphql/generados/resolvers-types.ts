@@ -16,6 +16,8 @@ export type Mutation = {
   __typename?: 'Mutation';
   /** Inicia sesión, crea la sesión en servidor y envía la cookie sid. */
   login: Usuario;
+  /** Invalida la sesión en el servidor y limpia la cookie sid. */
+  logout: Scalars['Boolean']['output'];
 };
 
 
@@ -141,6 +143,7 @@ export type ResolversParentTypes = {
 
 export type MutationResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
   login?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationLoginArgs, 'contrasena' | 'usuario'>>;
+  logout?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 };
 
 export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
