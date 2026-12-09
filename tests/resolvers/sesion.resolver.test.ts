@@ -218,4 +218,24 @@ describe('Resolvers · Sesión (yo, login, logout)', () => {
       }
     });
   });
+
+  describe('CA-5: Mutation logout', () => {
+    test('CA-5: logout sin sesión devuelve true de forma idempotente sin errores', async () => {
+      const server = crearServidorApollo();
+
+      const respuesta = await server.executeOperation(
+        {
+          operationName: 'Logout',
+          query: 'mutation Logout { logout }',
+        },
+        { contextValue: crearContextoPrueba(null) },
+      );
+
+      expect(respuesta.body.kind).toBe('single');
+      if (respuesta.body.kind === 'single') {
+        expect(respuesta.body.singleResult.errors).toBeUndefined();
+        expect(respuesta.body.singleResult.data).toEqual({ logout: true });
+      }
+    });
+  });
 });

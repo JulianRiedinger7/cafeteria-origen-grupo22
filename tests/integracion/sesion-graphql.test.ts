@@ -91,4 +91,48 @@ describe('Integración HTTP · Sesión GraphQL (cookie sid punta a punta)', () =
       nombre: 'Admin HTTP',
     });
   });
+
+  test('CA-5: logout invalida la sesión en servidor y la cookie anterior ya no autentica en Query yo', async () => {
+    const cliente = request.agent(app);
+
+    const resLogin = await cliente
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .send({
+        operationName: 'Login',
+        query: MUTATION_LOGIN,
+        variables: { usuario: 'http_admin', contrasena: 'Clave_Http_2026!' },
+      });
+
+    const cookies = resLogin.headers['set-cookie'] as unknown as string[] | undefined;
+    const cookieSidOriginal = (cookies?.find((c) => c.startsWith('sid=')) || '').split(';')[0];
+    expect(cookieSidOriginal).toMatch(/^sid=.+/);
+
+    const resLogout = await cliente
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .send({
+        operationName: 'Logout',
+        query: 'mutation Logout { logout }',
+      });
+
+    expect(resLogout.status).toBe(200);
+    expect(resLogout.body.errors).toBeUndefined();
+    expect(resLogout.body.data).toEqual({ logout: true });
+    expect(sesiones.size).toBe(0);
+
+    // Reenviar manualmente la cookie vieja no debe recuperar la sesión (Falla 16 TP4)
+    const resYoConCookieVieja = await request(app)
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .set('Cookie', cookieSidOriginal)
+      .send({
+        operationName: 'Yo',
+        query: QUERY_YO,
+      });
+
+    expect(resYoConCookieVieja.status).toBe(200);
+    expect(resYoConCookieVieja.body.errors).toBeUndefined();
+    expect(resYoConCookieVieja.body.data).toEqual({ yo: null });
+  });
 });
