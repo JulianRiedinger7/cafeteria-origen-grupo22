@@ -19,6 +19,12 @@ type Usuario {
   nombre: String
 }
 
+type ReporteOrigen {
+  origen: String!
+  unidades: Int!
+  facturado: Int!
+}
+
 type Query {
   """Verifica que el endpoint GraphQL esté operativo."""
   salud: String!
@@ -28,6 +34,9 @@ type Query {
 
   """Lista todos los usuarios del sistema (solo ADMIN)."""
   usuarios: [Usuario!]!
+
+  """Agrupa unidades vendidas y facturación por origen de café (solo ADMIN)."""
+  reportePorOrigen(desde: String, hasta: String): [ReporteOrigen!]!
 }
 
 type Mutation {

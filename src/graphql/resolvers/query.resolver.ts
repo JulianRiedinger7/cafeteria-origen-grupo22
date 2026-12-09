@@ -1,7 +1,27 @@
+import { z } from 'zod';
+import * as reportes from '../../services/reportes.service';
 import * as usuarios from '../../services/usuarios.service';
 import type { Resolvers } from '../generados/resolvers-types';
 import { mapearUsuarioGraphql } from '../mappers/usuario.mapper';
-import { exigirRol } from '../seguridad';
+import { errorEntradaInvalida, exigirRol, validarConZod } from '../seguridad';
+
+const REGEX_FECHA_SOLA = /^\d{4}-\d{2}-\d{2}$/;
+const REGEX_ISO_VALIDO =
+  /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/;
+
+const esquemaFechaIsoOpcional = z
+  .string()
+  .trim()
+  .refine(
+    (valor) => REGEX_ISO_VALIDO.test(valor) && !Number.isNaN(Date.parse(valor)),
+    'Fecha inválida. Usá formato ISO 8601 (ej. 2026-12-01).',
+  )
+  .nullish();
+
+const esquemaFiltroReporte = z.object({
+  desde: esquemaFechaIsoOpcional,
+  hasta: esquemaFechaIsoOpcional,
+});
 
 export const queryResolvers: Pick<Resolvers, 'Query'> = {
   Query: {
@@ -23,6 +43,28 @@ export const queryResolvers: Pick<Resolvers, 'Query'> = {
           nombre: u.nombre,
         }),
       );
+    },
+
+    reportePorOrigen: async (_parent, args, contexto) => {
+      exigirRol(contexto, ['admin']);
+      const entrada = validarConZod(esquemaFiltroReporte, args);
+
+      const desde = entrada.desde ?? undefined;
+      const hastaNormalizado =
+        entrada.hasta && REGEX_FECHA_SOLA.test(entrada.hasta)
+          ? `${entrada.hasta}T23:59:59.999Z`
+          : (entrada.hasta ?? undefined);
+
+      if (desde && hastaNormalizado && Date.parse(desde) > Date.parse(hastaNormalizado)) {
+        throw errorEntradaInvalida(
+          "La fecha 'desde' no puede ser posterior a 'hasta'.",
+        );
+      }
+
+      return reportes.reportePorOrigen({
+        desde,
+        hasta: hastaNormalizado,
+      });
     },
   },
 };
