@@ -36,4 +36,7 @@ type Mutation {
 
   """Invalida la sesión en el servidor y limpia la cookie sid."""
   logout: Boolean!
+
+  """Cambia el rol de otro usuario (solo ADMIN; no permite auto-modificarse)."""
+  cambiarRol(usuarioId: ID!, rol: Rol!): Usuario!
 }

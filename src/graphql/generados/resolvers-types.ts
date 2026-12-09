@@ -14,10 +14,18 @@ export type Scalars = {
 
 export type Mutation = {
   __typename?: 'Mutation';
+  /** Cambia el rol de otro usuario (solo ADMIN; no permite auto-modificarse). */
+  cambiarRol: Usuario;
   /** Inicia sesión, crea la sesión en servidor y envía la cookie sid. */
   login: Usuario;
   /** Invalida la sesión en el servidor y limpia la cookie sid. */
   logout: Scalars['Boolean']['output'];
+};
+
+
+export type MutationCambiarRolArgs = {
+  rol: Rol;
+  usuarioId: Scalars['ID']['input'];
 };
 
 
@@ -144,6 +152,7 @@ export type ResolversParentTypes = {
 };
 
 export type MutationResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
+  cambiarRol?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationCambiarRolArgs, 'rol' | 'usuarioId'>>;
   login?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationLoginArgs, 'contrasena' | 'usuario'>>;
   logout?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 };

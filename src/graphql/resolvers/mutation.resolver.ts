@@ -3,8 +3,14 @@ import { crearSesion, destruirSesion } from '../../middleware/sesion';
 import * as usuarios from '../../services/usuarios.service';
 import type { UsuarioSesion } from '../../tipos';
 import type { Resolvers } from '../generados/resolvers-types';
-import { mapearUsuarioGraphql } from '../mappers/usuario.mapper';
-import { errorNoAutenticado, validarConZod } from '../seguridad';
+import { mapearUsuarioGraphql, rolGraphqlADb } from '../mappers/usuario.mapper';
+import {
+  errorNoAutenticado,
+  errorNoEncontrado,
+  errorProhibido,
+  exigirRol,
+  validarConZod,
+} from '../seguridad';
 
 const esquemaLogin = z.object({
   usuario: z
@@ -17,6 +23,12 @@ const esquemaLogin = z.object({
     .min(1, 'La contraseña es obligatoria.')
     .max(200, 'La contraseña no puede superar los 200 caracteres.'),
 });
+
+const esquemaIdEnteroPositivo = z
+  .string()
+  .trim()
+  .regex(/^[1-9]\d*$/, 'El id de usuario debe ser un entero positivo.')
+  .transform((valor) => Number(valor));
 
 export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
   Mutation: {
@@ -49,6 +61,28 @@ export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
         contexto.res.clearCookie('sid', { path: '/' });
       }
       return true;
+    },
+
+    cambiarRol: async (_parent, args, contexto) => {
+      const adminActual = exigirRol(contexto, ['admin']);
+      const idObjetivo = validarConZod(esquemaIdEnteroPositivo, args.usuarioId);
+
+      if (idObjetivo === adminActual.id) {
+        throw errorProhibido('No podés cambiar tu propio rol.');
+      }
+
+      const rolDb = rolGraphqlADb(args.rol);
+      const actualizado = await usuarios.actualizar(idObjetivo, { rol: rolDb });
+      if (!actualizado) {
+        throw errorNoEncontrado('Usuario no encontrado.');
+      }
+
+      return mapearUsuarioGraphql({
+        id: actualizado.id,
+        username: actualizado.username,
+        rol: actualizado.rol,
+        nombre: actualizado.nombre,
+      });
     },
   },
 };
