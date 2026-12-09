@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { crearSesion } from '../../middleware/sesion';
 import * as usuarios from '../../services/usuarios.service';
+import type { UsuarioSesion } from '../../tipos';
 import type { Resolvers } from '../generados/resolvers-types';
 import { mapearUsuarioGraphql } from '../mappers/usuario.mapper';
 import { errorNoAutenticado, validarConZod } from '../seguridad';
@@ -18,19 +20,25 @@ const esquemaLogin = z.object({
 
 export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
   Mutation: {
-    login: async (_parent, args) => {
+    login: async (_parent, args, contexto) => {
       const entrada = validarConZod(esquemaLogin, args);
       const usuario = await usuarios.autenticar(entrada.usuario, entrada.contrasena);
       if (!usuario) {
         throw errorNoAutenticado('Usuario o contraseña incorrectos.');
       }
 
-      return mapearUsuarioGraphql({
+      const usuarioSesion: UsuarioSesion = {
         id: usuario.id,
         username: usuario.username,
         rol: usuario.rol,
         nombre: usuario.nombre,
-      });
+      };
+
+      if (contexto.req && contexto.res) {
+        crearSesion(contexto.req, contexto.res, usuarioSesion);
+      }
+
+      return mapearUsuarioGraphql(usuarioSesion);
     },
   },
 };
