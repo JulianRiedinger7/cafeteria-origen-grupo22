@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import * as usuarios from '../../services/usuarios.service';
 import type { Resolvers } from '../generados/resolvers-types';
-import { validarConZod } from '../seguridad';
+import { mapearUsuarioGraphql } from '../mappers/usuario.mapper';
+import { errorNoAutenticado, validarConZod } from '../seguridad';
 
 const esquemaLogin = z.object({
   usuario: z
@@ -17,8 +19,18 @@ const esquemaLogin = z.object({
 export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
   Mutation: {
     login: async (_parent, args) => {
-      validarConZod(esquemaLogin, args);
-      throw new Error('Autenticación pendiente de implementar.');
+      const entrada = validarConZod(esquemaLogin, args);
+      const usuario = await usuarios.autenticar(entrada.usuario, entrada.contrasena);
+      if (!usuario) {
+        throw errorNoAutenticado('Usuario o contraseña incorrectos.');
+      }
+
+      return mapearUsuarioGraphql({
+        id: usuario.id,
+        username: usuario.username,
+        rol: usuario.rol,
+        nombre: usuario.nombre,
+      });
     },
   },
 };
