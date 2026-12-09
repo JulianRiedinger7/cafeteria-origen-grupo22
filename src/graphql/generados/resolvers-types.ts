@@ -14,10 +14,20 @@ export type Scalars = {
 
 export type Mutation = {
   __typename?: 'Mutation';
+  /** Cambia el rol de otro usuario (solo ADMIN; no permite auto-modificarse). */
+  cambiarRol: Usuario;
   /** Inicia sesión, crea la sesión en servidor y envía la cookie sid. */
   login: Usuario;
   /** Invalida la sesión en el servidor y limpia la cookie sid. */
   logout: Scalars['Boolean']['output'];
+  /** Verifica conectividad contra un host de la lista blanca sin shell (solo ADMIN). */
+  probarConexion: Scalars['Boolean']['output'];
+};
+
+
+export type MutationCambiarRolArgs = {
+  rol: Rol;
+  usuarioId: Scalars['ID']['input'];
 };
 
 
@@ -26,12 +36,34 @@ export type MutationLoginArgs = {
   usuario: Scalars['String']['input'];
 };
 
+
+export type MutationProbarConexionArgs = {
+  host: Scalars['String']['input'];
+};
+
 export type Query = {
   __typename?: 'Query';
+  /** Agrupa unidades vendidas y facturación por origen de café (solo ADMIN). */
+  reportePorOrigen: Array<ReporteOrigen>;
   /** Verifica que el endpoint GraphQL esté operativo. */
   salud: Scalars['String']['output'];
+  /** Lista todos los usuarios del sistema (solo ADMIN). */
+  usuarios: Array<Usuario>;
   /** Devuelve el usuario autenticado de la sesión actual o null si es anónimo. */
   yo?: Maybe<Usuario>;
+};
+
+
+export type QueryReportePorOrigenArgs = {
+  desde?: InputMaybe<Scalars['String']['input']>;
+  hasta?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type ReporteOrigen = {
+  __typename?: 'ReporteOrigen';
+  facturado: Scalars['Int']['output'];
+  origen: Scalars['String']['output'];
+  unidades: Scalars['Int']['output'];
 };
 
 export enum Rol {
@@ -124,8 +156,10 @@ export type DirectiveResolverFn<TResult = Record<PropertyKey, never>, TParent = 
 export type ResolversTypes = {
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
   ID: ResolverTypeWrapper<Scalars['ID']['output']>;
+  Int: ResolverTypeWrapper<Scalars['Int']['output']>;
   Mutation: ResolverTypeWrapper<Record<PropertyKey, never>>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
+  ReporteOrigen: ResolverTypeWrapper<ReporteOrigen>;
   Rol: Rol;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
   Usuario: ResolverTypeWrapper<Usuario>;
@@ -135,20 +169,32 @@ export type ResolversTypes = {
 export type ResolversParentTypes = {
   Boolean: Scalars['Boolean']['output'];
   ID: Scalars['ID']['output'];
+  Int: Scalars['Int']['output'];
   Mutation: Record<PropertyKey, never>;
   Query: Record<PropertyKey, never>;
+  ReporteOrigen: ReporteOrigen;
   String: Scalars['String']['output'];
   Usuario: Usuario;
 };
 
 export type MutationResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
+  cambiarRol?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationCambiarRolArgs, 'rol' | 'usuarioId'>>;
   login?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationLoginArgs, 'contrasena' | 'usuario'>>;
   logout?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  probarConexion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationProbarConexionArgs, 'host'>>;
 };
 
 export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
+  reportePorOrigen?: Resolver<Array<ResolversTypes['ReporteOrigen']>, ParentType, ContextType, Partial<QueryReportePorOrigenArgs>>;
   salud?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  usuarios?: Resolver<Array<ResolversTypes['Usuario']>, ParentType, ContextType>;
   yo?: Resolver<Maybe<ResolversTypes['Usuario']>, ParentType, ContextType>;
+};
+
+export type ReporteOrigenResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['ReporteOrigen'] = ResolversParentTypes['ReporteOrigen']> = {
+  facturado?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  origen?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  unidades?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
 export type UsuarioResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Usuario'] = ResolversParentTypes['Usuario']> = {
@@ -161,6 +207,7 @@ export type UsuarioResolvers<ContextType = ContextoGraphQL, ParentType extends R
 export type Resolvers<ContextType = ContextoGraphQL> = {
   Mutation?: MutationResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
+  ReporteOrigen?: ReporteOrigenResolvers<ContextType>;
   Usuario?: UsuarioResolvers<ContextType>;
 };
 

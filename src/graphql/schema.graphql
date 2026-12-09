@@ -19,12 +19,24 @@ type Usuario {
   nombre: String
 }
 
+type ReporteOrigen {
+  origen: String!
+  unidades: Int!
+  facturado: Int!
+}
+
 type Query {
   """Verifica que el endpoint GraphQL esté operativo."""
   salud: String!
 
   """Devuelve el usuario autenticado de la sesión actual o null si es anónimo."""
   yo: Usuario
+
+  """Lista todos los usuarios del sistema (solo ADMIN)."""
+  usuarios: [Usuario!]!
+
+  """Agrupa unidades vendidas y facturación por origen de café (solo ADMIN)."""
+  reportePorOrigen(desde: String, hasta: String): [ReporteOrigen!]!
 }
 
 type Mutation {
@@ -33,4 +45,10 @@ type Mutation {
 
   """Invalida la sesión en el servidor y limpia la cookie sid."""
   logout: Boolean!
+
+  """Cambia el rol de otro usuario (solo ADMIN; no permite auto-modificarse)."""
+  cambiarRol(usuarioId: ID!, rol: Rol!): Usuario!
+
+  """Verifica conectividad contra un host de la lista blanca sin shell (solo ADMIN)."""
+  probarConexion(host: String!): Boolean!
 }
