@@ -406,4 +406,96 @@ describe('Resolvers · Administración (usuarios, cambiarRol, reportePorOrigen, 
       }
     });
   });
+
+  describe('CA-5: Mutation probarConexion restringida a ADMIN y lista blanca (Falla 20)', () => {
+    const MUTATION_PROBAR_CONEXION = `
+      mutation ProbarConexion($host: String!) {
+        probarConexion(host: $host)
+      }
+    `;
+
+    test('CA-5: rechaza anónimo con UNAUTHENTICATED y roles no admin con FORBIDDEN', async () => {
+      const server = crearServidorApollo();
+
+      const respAnon = await server.executeOperation(
+        {
+          operationName: 'ProbarConexion',
+          query: MUTATION_PROBAR_CONEXION,
+          variables: { host: '127.0.0.1' },
+        },
+        { contextValue: contextoConRol(null) },
+      );
+
+      expect(respAnon.body.kind).toBe('single');
+      if (respAnon.body.kind === 'single') {
+        expect(respAnon.body.singleResult.errors?.[0].extensions?.code).toBe(
+          'UNAUTHENTICATED',
+        );
+      }
+
+      for (const rol of ['cliente', 'barista', 'mozo'] as const) {
+        const resp = await server.executeOperation(
+          {
+            operationName: 'ProbarConexion',
+            query: MUTATION_PROBAR_CONEXION,
+            variables: { host: '127.0.0.1' },
+          },
+          { contextValue: contextoConRol(rol) },
+        );
+
+        expect(resp.body.kind).toBe('single');
+        if (resp.body.kind === 'single') {
+          expect(resp.body.singleResult.errors?.[0].extensions?.code).toBe(
+            'FORBIDDEN',
+          );
+        }
+      }
+    });
+
+    test('CA-5: rechaza hosts fuera de lista blanca y payloads de inyección de comandos con BAD_USER_INPUT', async () => {
+      const server = crearServidorApollo();
+
+      for (const hostPeligroso of [
+        'evil.example.com',
+        '127.0.0.1; echo INYECCION',
+        '127.0.0.1 && id',
+        '$(whoami)',
+      ]) {
+        const resp = await server.executeOperation(
+          {
+            operationName: 'ProbarConexion',
+            query: MUTATION_PROBAR_CONEXION,
+            variables: { host: hostPeligroso },
+          },
+          { contextValue: contextoConRol('admin') },
+        );
+
+        expect(resp.body.kind).toBe('single');
+        if (resp.body.kind === 'single') {
+          const error = resp.body.singleResult.errors?.[0];
+          expect(error?.extensions?.code).toBe('BAD_USER_INPUT');
+          expect(error?.message).toBe('Host no permitido.');
+        }
+      }
+    });
+
+    test('CA-5: acepta host en lista blanca (127.0.0.1) usando spawn sin shell y devuelve booleano', async () => {
+      const server = crearServidorApollo();
+
+      const resp = await server.executeOperation(
+        {
+          operationName: 'ProbarConexion',
+          query: MUTATION_PROBAR_CONEXION,
+          variables: { host: '127.0.0.1' },
+        },
+        { contextValue: contextoConRol('admin') },
+      );
+
+      expect(resp.body.kind).toBe('single');
+      if (resp.body.kind === 'single') {
+        expect(resp.body.singleResult.errors).toBeUndefined();
+        expect(resp.body.singleResult.data?.probarConexion).toBe(true);
+      }
+    });
+  });
 });
