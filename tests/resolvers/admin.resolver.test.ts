@@ -97,4 +97,158 @@ describe('Resolvers · Administración (usuarios, cambiarRol, reportePorOrigen, 
       }
     });
   });
+
+  describe('CA-2 y CA-3: Mutation cambiarRol y bloqueo de propio rol', () => {
+    const MUTATION_CAMBIAR_ROL = `
+      mutation CambiarRol($usuarioId: ID!, $rol: Rol!) {
+        cambiarRol(usuarioId: $usuarioId, rol: $rol) {
+          id
+          usuario
+          rol
+        }
+      }
+    `;
+
+    test('CA-2: rechaza anónimo con UNAUTHENTICATED y roles no admin con FORBIDDEN', async () => {
+      const server = crearServidorApollo();
+
+      const respAnon = await server.executeOperation(
+        {
+          operationName: 'CambiarRol',
+          query: MUTATION_CAMBIAR_ROL,
+          variables: { usuarioId: '2', rol: 'BARISTA' },
+        },
+        { contextValue: contextoConRol(null) },
+      );
+
+      expect(respAnon.body.kind).toBe('single');
+      if (respAnon.body.kind === 'single') {
+        expect(respAnon.body.singleResult.errors?.[0].extensions?.code).toBe(
+          'UNAUTHENTICATED',
+        );
+      }
+
+      for (const rol of ['cliente', 'barista', 'mozo'] as const) {
+        const resp = await server.executeOperation(
+          {
+            operationName: 'CambiarRol',
+            query: MUTATION_CAMBIAR_ROL,
+            variables: { usuarioId: '2', rol: 'ADMIN' },
+          },
+          { contextValue: contextoConRol(rol, 99) },
+        );
+
+        expect(resp.body.kind).toBe('single');
+        if (resp.body.kind === 'single') {
+          expect(resp.body.singleResult.errors?.[0].extensions?.code).toBe(
+            'FORBIDDEN',
+          );
+        }
+      }
+    });
+
+    test('CA-2: rechaza usuarioId inválido con BAD_USER_INPUT y usuario inexistente con NOT_FOUND', async () => {
+      const server = crearServidorApollo();
+
+      const respInvalido = await server.executeOperation(
+        {
+          operationName: 'CambiarRol',
+          query: MUTATION_CAMBIAR_ROL,
+          variables: { usuarioId: 'abc', rol: 'BARISTA' },
+        },
+        { contextValue: contextoConRol('admin', 1) },
+      );
+
+      expect(respInvalido.body.kind).toBe('single');
+      if (respInvalido.body.kind === 'single') {
+        expect(respInvalido.body.singleResult.errors?.[0].extensions?.code).toBe(
+          'BAD_USER_INPUT',
+        );
+      }
+
+      const respInexistente = await server.executeOperation(
+        {
+          operationName: 'CambiarRol',
+          query: MUTATION_CAMBIAR_ROL,
+          variables: { usuarioId: '999999', rol: 'BARISTA' },
+        },
+        { contextValue: contextoConRol('admin', 1) },
+      );
+
+      expect(respInexistente.body.kind).toBe('single');
+      if (respInexistente.body.kind === 'single') {
+        expect(respInexistente.body.singleResult.errors?.[0].extensions?.code).toBe(
+          'NOT_FOUND',
+        );
+      }
+    });
+
+    test('CA-2: permite a ADMIN cambiar el rol de otro usuario y persiste el cambio', async () => {
+      const { rows } = await db.query<{ id: number }>(
+        `INSERT INTO usuarios (username, password, rol, nombre)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (username) DO UPDATE SET rol = 'cliente'
+         RETURNING id`,
+        ['admin_objetivo', '$2a$10$hashficticioparatest000000000000000000000000000000000', 'cliente', 'Objetivo'],
+      );
+      const idObjetivo = rows[0].id;
+
+      const server = crearServidorApollo();
+      const respuesta = await server.executeOperation(
+        {
+          operationName: 'CambiarRol',
+          query: MUTATION_CAMBIAR_ROL,
+          variables: { usuarioId: String(idObjetivo), rol: 'MOZO' },
+        },
+        { contextValue: contextoConRol('admin', idObjetivo + 100) },
+      );
+
+      expect(respuesta.body.kind).toBe('single');
+      if (respuesta.body.kind === 'single') {
+        expect(respuesta.body.singleResult.errors).toBeUndefined();
+        expect(respuesta.body.singleResult.data?.cambiarRol).toEqual({
+          id: String(idObjetivo),
+          usuario: 'admin_objetivo',
+          rol: 'MOZO',
+        });
+      }
+
+      const { rows: verificado } = await db.query<{ rol: string }>(
+        'SELECT rol FROM usuarios WHERE id = $1',
+        [idObjetivo],
+      );
+      expect(verificado[0].rol).toBe('mozo');
+    });
+
+    test('CA-3: impide que un ADMIN cambie su propio rol devolviendo FORBIDDEN (Falla 19)', async () => {
+      const { rows } = await db.query<{ id: number }>(
+        'SELECT id FROM usuarios WHERE username = $1',
+        ['admin'],
+      );
+      const idAdmin = rows[0].id;
+
+      const server = crearServidorApollo();
+      const respuesta = await server.executeOperation(
+        {
+          operationName: 'CambiarRol',
+          query: MUTATION_CAMBIAR_ROL,
+          variables: { usuarioId: String(idAdmin), rol: 'CLIENTE' },
+        },
+        { contextValue: contextoConRol('admin', idAdmin) },
+      );
+
+      expect(respuesta.body.kind).toBe('single');
+      if (respuesta.body.kind === 'single') {
+        const error = respuesta.body.singleResult.errors?.[0];
+        expect(error?.extensions?.code).toBe('FORBIDDEN');
+        expect(error?.message).toBe('No podés cambiar tu propio rol.');
+      }
+
+      const { rows: verificado } = await db.query<{ rol: string }>(
+        'SELECT rol FROM usuarios WHERE id = $1',
+        [idAdmin],
+      );
+      expect(verificado[0].rol).toBe('admin');
+    });
+  });
 });
