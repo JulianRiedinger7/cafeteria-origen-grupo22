@@ -65,4 +65,68 @@ describe('Resolvers · Sesión (yo, login, logout)', () => {
       }
     });
   });
+
+  describe('CA-2: validación de entrada con Zod en login', () => {
+    const MUTATION_LOGIN = `
+      mutation Login($usuario: String!, $contrasena: String!) {
+        login(usuario: $usuario, contrasena: $contrasena) {
+          id
+          usuario
+          rol
+        }
+      }
+    `;
+
+    test('CA-2: rechaza usuario vacío o solo espacios con BAD_USER_INPUT', async () => {
+      const server = crearServidorApollo();
+
+      const respuesta = await server.executeOperation(
+        {
+          operationName: 'Login',
+          query: MUTATION_LOGIN,
+          variables: { usuario: '   ', contrasena: 'Sec_Clave_2024!' },
+        },
+        {
+          contextValue: crearContextoPrueba(null),
+        },
+      );
+
+      expect(respuesta.body.kind).toBe('single');
+      if (respuesta.body.kind === 'single') {
+        expect(respuesta.body.singleResult.errors).toHaveLength(1);
+        expect(respuesta.body.singleResult.errors?.[0].extensions?.code).toBe(
+          'BAD_USER_INPUT',
+        );
+        expect(respuesta.body.singleResult.errors?.[0].message).toBe(
+          'El usuario es obligatorio.',
+        );
+      }
+    });
+
+    test('CA-2: rechaza contraseña vacía con BAD_USER_INPUT', async () => {
+      const server = crearServidorApollo();
+
+      const respuesta = await server.executeOperation(
+        {
+          operationName: 'Login',
+          query: MUTATION_LOGIN,
+          variables: { usuario: 'barista', contrasena: '' },
+        },
+        {
+          contextValue: crearContextoPrueba(null),
+        },
+      );
+
+      expect(respuesta.body.kind).toBe('single');
+      if (respuesta.body.kind === 'single') {
+        expect(respuesta.body.singleResult.errors).toHaveLength(1);
+        expect(respuesta.body.singleResult.errors?.[0].extensions?.code).toBe(
+          'BAD_USER_INPUT',
+        );
+        expect(respuesta.body.singleResult.errors?.[0].message).toBe(
+          'La contraseña es obligatoria.',
+        );
+      }
+    });
+  });
 });
