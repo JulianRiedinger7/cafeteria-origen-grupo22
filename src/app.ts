@@ -13,6 +13,7 @@ import pedidosRoutes from './routes/pedidos.routes';
 import reportesRoutes from './routes/reportes.routes';
 import comentariosRoutes from './routes/comentarios.routes';
 import adminRoutes from './routes/admin.routes';
+import imagenesRoutes from './routes/imagenes.routes';
 import debugRoutes from './routes/debug.routes';
 import helmet from 'helmet';
 
@@ -54,7 +55,13 @@ app.use(
  */
 const jsonGlobal = express.json({ limit: '1mb' });
 app.use((req, res, next) => {
-  if (req.path === '/api/admin/subir-archivo' || req.path === '/graphql') return next();
+  if (
+    req.path === '/api/admin/subir-archivo' ||
+    req.path === '/api/admin/imagenes' ||
+    req.path === '/graphql'
+  ) {
+    return next();
+  }
   return jsonGlobal(req, res, next);
 });
 app.use(express.urlencoded({ extended: true }));
@@ -133,6 +140,7 @@ app.use('/api/productos', productosRoutes);
 app.use('/api/pedidos', pedidosRoutes);
 app.use('/api/reportes', reportesRoutes);
 app.use('/api/comentarios', comentariosRoutes);
+app.use('/api/admin/imagenes', imagenesRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/_diagnostico', debugRoutes);
 
