@@ -2,6 +2,7 @@ import type { GraphQLResolveInfo } from 'graphql';
 import type { ContextoGraphQL } from '../contexto';
 export type Maybe<T> = T | null | undefined;
 export type InputMaybe<T> = T | null | undefined;
+export type RequireFields<T, K extends keyof T> = Omit<T, K> & { [P in K]-?: NonNullable<T[P]> };
 /** All built-in and custom scalars, mapped to their actual values */
 export type Scalars = {
   ID: { input: string; output: string; }
@@ -11,10 +12,41 @@ export type Scalars = {
   Float: { input: number; output: number; }
 };
 
+export type Mutation = {
+  __typename?: 'Mutation';
+  /** Inicia sesión, crea la sesión en servidor y envía la cookie sid. */
+  login: Usuario;
+  /** Invalida la sesión en el servidor y limpia la cookie sid. */
+  logout: Scalars['Boolean']['output'];
+};
+
+
+export type MutationLoginArgs = {
+  contrasena: Scalars['String']['input'];
+  usuario: Scalars['String']['input'];
+};
+
 export type Query = {
   __typename?: 'Query';
   /** Verifica que el endpoint GraphQL esté operativo. */
   salud: Scalars['String']['output'];
+  /** Devuelve el usuario autenticado de la sesión actual o null si es anónimo. */
+  yo?: Maybe<Usuario>;
+};
+
+export enum Rol {
+  Admin = 'ADMIN',
+  Barista = 'BARISTA',
+  Cliente = 'CLIENTE',
+  Mozo = 'MOZO'
+}
+
+export type Usuario = {
+  __typename?: 'Usuario';
+  id: Scalars['ID']['output'];
+  nombre?: Maybe<Scalars['String']['output']>;
+  rol: Rol;
+  usuario: Scalars['String']['output'];
 };
 
 
@@ -91,22 +123,44 @@ export type DirectiveResolverFn<TResult = Record<PropertyKey, never>, TParent = 
 /** Mapping between all available schema types and the resolvers types */
 export type ResolversTypes = {
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
+  ID: ResolverTypeWrapper<Scalars['ID']['output']>;
+  Mutation: ResolverTypeWrapper<Record<PropertyKey, never>>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
+  Rol: Rol;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
+  Usuario: ResolverTypeWrapper<Usuario>;
 };
 
 /** Mapping between all available schema types and the resolvers parents */
 export type ResolversParentTypes = {
   Boolean: Scalars['Boolean']['output'];
+  ID: Scalars['ID']['output'];
+  Mutation: Record<PropertyKey, never>;
   Query: Record<PropertyKey, never>;
   String: Scalars['String']['output'];
+  Usuario: Usuario;
+};
+
+export type MutationResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
+  login?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationLoginArgs, 'contrasena' | 'usuario'>>;
+  logout?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 };
 
 export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
   salud?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  yo?: Resolver<Maybe<ResolversTypes['Usuario']>, ParentType, ContextType>;
+};
+
+export type UsuarioResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Usuario'] = ResolversParentTypes['Usuario']> = {
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  nombre?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  rol?: Resolver<ResolversTypes['Rol'], ParentType, ContextType>;
+  usuario?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
 export type Resolvers<ContextType = ContextoGraphQL> = {
+  Mutation?: MutationResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
+  Usuario?: UsuarioResolvers<ContextType>;
 };
 

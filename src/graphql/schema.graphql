@@ -5,7 +5,32 @@
 # siguiendo SDD (specs/NNN-nombre/) y regenerando los tipos con `npm run codegen`.
 # =============================================================================
 
+enum Rol {
+  ADMIN
+  BARISTA
+  MOZO
+  CLIENTE
+}
+
+type Usuario {
+  id: ID!
+  usuario: String!
+  rol: Rol!
+  nombre: String
+}
+
 type Query {
   """Verifica que el endpoint GraphQL esté operativo."""
   salud: String!
+
+  """Devuelve el usuario autenticado de la sesión actual o null si es anónimo."""
+  yo: Usuario
+}
+
+type Mutation {
+  """Inicia sesión, crea la sesión en servidor y envía la cookie sid."""
+  login(usuario: String!, contrasena: String!): Usuario!
+
+  """Invalida la sesión en el servidor y limpia la cookie sid."""
+  logout: Boolean!
 }
