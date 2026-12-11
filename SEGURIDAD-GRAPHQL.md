@@ -60,11 +60,19 @@ Reflexión de cada falla propia de GraphQL observada manualmente en `localhost`,
 - **Qué cambiaría en un proyecto real:** ...
 
 ## Falla 31 — Mensajes que filtran el esquema
-- **Qué es:** ...
-- **Cómo se observó en `localhost`:** ...
-- **Cómo se corrigió:** ...
-- **Qué test la cubre:** ...
-- **Qué cambiaría en un proyecto real:** ...
+- **Qué es:** Incluso con la introspección deshabilitada en producción (Falla 25), el motor GraphQL (`graphql-js`) emite mensajes detallados de validación y de coerción de variables con sugerencias automáticas (*"Did you mean ...?"*) que revelan nombres exactos de queries, mutaciones administrativas, argumentos obligatorios, tipos y valores de enums. Herramientas automatizadas (como *Clairvoyance*) aprovechan esas sugerencias y mensajes de error para reconstruir gran parte del esquema por fuerza bruta de nombres (OWASP API9:2023 / A05:2021 Security Misconfiguration).
+- **Cómo se observó en `localhost`:** Se levantó el servidor actual en `localhost` con `NODE_ENV=production` (con Falla 25 ya corregida) y se enviaron 6 peticiones `POST /graphql` con errores tipográficos deliberados:
+  1. `query TypoCampo { usuarioss { id } }` → HTTP `400`: `"Cannot query field \"usuarioss\" on type \"Query\". Did you mean \"usuarios\"?"` (reveló la query admin `usuarios`).
+  2. `mutation TypoMutacion { cambiarRo(usuarioId: "1", rol: ADMIN) { id } }` → HTTP `400`: `"Cannot query field \"cambiarRo\" on type \"Mutation\". Did you mean \"cambiarRol\"?"` (reveló `cambiarRol`).
+  3. `mutation TypoArgumento { probarConexion(hostt: "127.0.0.1") }` → HTTP `400`: devolvió `"Unknown argument \"hostt\" on field \"Mutation.probarConexion\". Did you mean \"host\"?"` y además `"Field \"probarConexion\" argument \"host\" of type \"String!\" is required, but it was not provided."` (reveló el argumento `host` y su tipo `String!`).
+  4. `query TypoTipo { ... on Usuari { id } }` → HTTP `400`: `"Unknown type \"Usuari\". Did you mean \"Usuario\"?"`.
+  5. `mutation TypoEnumLiteral { cambiarRol(usuarioId: "1", rol: ADMINN) { id } }` → HTTP `400`: `"Value \"ADMINN\" does not exist in \"Rol\" enum. Did you mean the enum value \"ADMIN\"?"`.
+  6. `mutation TypoEnumVariable($r: Rol!) { cambiarRol(usuarioId: "1", rol: $r) { id } }` con `variables: { r: "ADMINN" }` → HTTP `200`: `"Variable \"$r\" got invalid value \"ADMINN\"; Value \"ADMINN\" does not exist in \"Rol\" enum. Did you mean the enum value \"ADMIN\"?"` (se demostró en TDD que `ApolloServerPluginDisableSuggestions()` solo no cubría este caso porque únicamente actúa en `validationDidStart`, antes de la coerción de variables).
+- **Cómo se corrigió:** Se aplicó defensa en dos capas en producción (manteniendo las sugerencias útiles en `development`/`test`):
+  1. En `src/graphql/servidor.ts`, `crearServidorApollo()` activa `hideSchemaDetailsFromClientErrors: produccion`, registra `ApolloServerPluginDisableSuggestions()` en `plugins` cuando `produccion === true` y conecta `formatError: crearFormateadorError({ produccion })`.
+  2. En `src/graphql/seguridad.ts`, `crearFormateadorError({ produccion })` reemplaza en producción todos los errores de validación/sintaxis GraphQL (`CODIGOS_GRAPHQL_CLIENTE`) no controlados por `"La consulta GraphQL no es válida."` (`BAD_USER_INPUT`), y sanitiza también los errores de coerción de variables o sugerencias residuales en `BAD_USER_INPUT` por `"Los parámetros enviados en la operación no son válidos."` (sin `"Did you mean"`, sin nombres de tipos/enums/argumentos y sin reflejar la entrada), preservando intactos los mensajes en castellano de las reglas propias marcadas con `esErrorControlado: true` (Fallas 25 y 26) y de validaciones Zod / autorización.
+- **Qué test la cubre:** `tests/seguridad-graphql.test.ts` (ejecutado por `npm run test:seguridad`), bloque `Falla 31`, cubriendo `CA-1` (typos en `Query`, `Mutation`, argumentos + requeridos, tipos y enums literales en producción), `CA-2` (preservación de mensajes en castellano de Falla 25, Falla 26, Zod y autorización en producción), `CA-3` (coerción de variables con enum y tipo inválido en producción) y `CA-4` (conservación de sugerencias `Did you mean` en desarrollo/test).
+- **Qué cambiaría en un proyecto real:** Además de desactivar sugerencias y normalizar errores de esquema en producción, se registrarían los errores originales completos en logs estructurados con `requestId` para depuración interna (sin enviarlos al cliente), se utilizarían *Persisted Queries* (solo aceptar hashes de operaciones pre-aprobadas en build/CI, eliminando por completo la posibilidad de enviar consultas arbitrarias con typos) y se monitorizarían picos de errores `BAD_USER_INPUT` / validación en el WAF o SIEM para detectar escaneos automatizados de esquema como *Clairvoyance*.
 
 ## Falla 32 — Tamaño de petición sin límite
 - **Qué es:** ...

@@ -2,9 +2,14 @@ import fs from 'fs';
 import path from 'path';
 import { ApolloServer, type ApolloServerPlugin } from '@apollo/server';
 import { ApolloServerPluginLandingPageDisabled } from '@apollo/server/plugin/disabled';
+import { ApolloServerPluginDisableSuggestions } from '@apollo/server/plugin/disableSuggestions';
 import type { ContextoGraphQL } from './contexto';
 import { resolvers } from './resolvers';
-import { esProduccion, formatearError, obtenerReglasValidacion } from './seguridad';
+import {
+  crearFormateadorError,
+  esProduccion,
+  obtenerReglasValidacion,
+} from './seguridad';
 
 const RUTA_ESQUEMA = path.join(__dirname, 'schema.graphql');
 
@@ -33,16 +38,17 @@ export function crearServidorApollo(
       ? process.env.NODE_ENV
       : 'development';
   const plugins: ApolloServerPlugin<ContextoGraphQL>[] = produccion
-    ? [ApolloServerPluginLandingPageDisabled()]
+    ? [ApolloServerPluginLandingPageDisabled(), ApolloServerPluginDisableSuggestions()]
     : [];
 
   return new ApolloServer<ContextoGraphQL>({
     typeDefs: cargarTypeDefs(),
     resolvers,
     nodeEnv,
-    formatError: formatearError,
+    formatError: crearFormateadorError({ produccion }),
     validationRules: obtenerReglasValidacion(),
     introspection: !produccion,
+    hideSchemaDetailsFromClientErrors: produccion,
     plugins,
     csrfPrevention: true,
     includeStacktraceInErrorResponses: false,
