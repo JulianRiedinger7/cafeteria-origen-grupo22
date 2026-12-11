@@ -114,53 +114,86 @@ export function exigirRol(
   return usuario;
 }
 
+export interface OpcionesFormateadorError {
+  produccion?: boolean;
+}
+
+const MENSAJE_CONSULTA_INVALIDA = 'La consulta GraphQL no es válida.';
+
 /**
- * Formatea los errores de GraphQL antes de responder al cliente:
+ * Crea la función `formatError` para Apollo Server 4:
  *  - Conserva los 5 códigos esperados sin exponer `stacktrace`.
+ *  - En producción oculta sugerencias y detalles del esquema en errores de
+ *    validación/sintaxis GraphQL (Falla 31), preservando mensajes controlados
+ *    de nuestras propias reglas (Fallas 25 y 26).
  *  - Convierte errores no previstos en `INTERNAL_SERVER_ERROR` genérico.
  */
-export function formatearError(
+export function crearFormateadorError(
+  opciones: OpcionesFormateadorError = {},
+): (
   errorFormateado: GraphQLFormattedError,
-  _errorOriginal: unknown,
-): GraphQLFormattedError {
-  const codigo =
-    typeof errorFormateado.extensions?.code === 'string'
-      ? errorFormateado.extensions.code
-      : 'INTERNAL_SERVER_ERROR';
+  errorOriginal: unknown,
+) => GraphQLFormattedError {
+  return (errorFormateado, _errorOriginal) => {
+    const produccion = opciones.produccion ?? esProduccion();
+    const codigo =
+      typeof errorFormateado.extensions?.code === 'string'
+        ? errorFormateado.extensions.code
+        : 'INTERNAL_SERVER_ERROR';
 
-  if (CODIGOS_ESPERADOS.has(codigo)) {
-    return {
-      message: errorFormateado.message,
-      ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
-      extensions: { code: codigo },
-    };
-  }
-
-  if (CODIGOS_GRAPHQL_CLIENTE.has(codigo)) {
-    if (errorFormateado.extensions?.validationErrorCode === 'INTROSPECTION_DISABLED') {
+    if (CODIGOS_ESPERADOS.has(codigo)) {
       return {
-        message: 'La introspección de GraphQL está deshabilitada en este entorno.',
+        message: errorFormateado.message,
+        ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+        extensions: { code: codigo },
+      };
+    }
+
+    if (CODIGOS_GRAPHQL_CLIENTE.has(codigo)) {
+      if (errorFormateado.extensions?.validationErrorCode === 'INTROSPECTION_DISABLED') {
+        return {
+          message: 'La introspección de GraphQL está deshabilitada en este entorno.',
+          ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
+          ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+          extensions: { code: 'BAD_USER_INPUT' },
+        };
+      }
+
+      if (errorFormateado.extensions?.esErrorControlado === true) {
+        return {
+          message: errorFormateado.message,
+          ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
+          ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+          extensions: { code: 'BAD_USER_INPUT' },
+        };
+      }
+
+      if (produccion) {
+        return {
+          message: MENSAJE_CONSULTA_INVALIDA,
+          ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+          extensions: { code: 'BAD_USER_INPUT' },
+        };
+      }
+
+      return {
+        message: errorFormateado.message,
         ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
         ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
         extensions: { code: 'BAD_USER_INPUT' },
       };
     }
 
-    // TODO (Falla 31): desactivar sugerencias de esquema en producción.
     return {
-      message: errorFormateado.message,
-      ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
+      message: 'Error interno del servidor.',
       ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
-      extensions: { code: 'BAD_USER_INPUT' },
+      extensions: { code: 'INTERNAL_SERVER_ERROR' },
     };
-  }
-
-  return {
-    message: 'Error interno del servidor.',
-    ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
-    extensions: { code: 'INTERNAL_SERVER_ERROR' },
   };
 }
+
+/** Formateador por defecto evaluando `esProduccion()` dinámicamente. */
+export const formatearError = crearFormateadorError();
 
 export function esProduccion(nodeEnv: string | undefined = process.env.NODE_ENV): boolean {
   return nodeEnv === 'production';
@@ -242,7 +275,7 @@ export function crearReglaLimiteAlias(
               `La operación supera el máximo permitido de ${maxAlias} alias.`,
               {
                 nodes: [operacion],
-                extensions: { code: 'BAD_USER_INPUT' },
+                extensions: { code: 'BAD_USER_INPUT', esErrorControlado: true },
               },
             ),
           );
@@ -254,7 +287,7 @@ export function crearReglaLimiteAlias(
               'Solo se permite un intento de inicio de sesión por operación.',
               {
                 nodes: [operacion],
-                extensions: { code: 'BAD_USER_INPUT' },
+                extensions: { code: 'BAD_USER_INPUT', esErrorControlado: true },
               },
             ),
           );
