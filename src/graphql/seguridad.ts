@@ -167,14 +167,17 @@ export function esProduccion(nodeEnv: string | undefined = process.env.NODE_ENV)
 }
 
 export const MAX_ALIAS_POR_OPERACION = 5;
+export const MAX_LOGIN_POR_OPERACION = 1;
 
 /**
  * Regla de validación de GraphQL que limita la cantidad de alias efectivos
- * por operación (Falla 26), expandiendo fragmentos inline y nombrados con
+ * por operación y prohíbe múltiples invocaciones de `Mutation.login` en una
+ * misma operación (Falla 26), expandiendo fragmentos inline y nombrados con
  * protección frente a ciclos.
  */
 export function crearReglaLimiteAlias(
   maxAlias: number = MAX_ALIAS_POR_OPERACION,
+  maxLogin: number = MAX_LOGIN_POR_OPERACION,
 ): ValidationRule {
   return (contextoValidacion) => {
     const fragmentos = new Map<string, FragmentDefinitionNode>();
@@ -184,22 +187,30 @@ export function crearReglaLimiteAlias(
       }
     }
 
-    function contarAlias(
+    function contarEnSeleccion(
       seleccion: SelectionSetNode,
+      esRaizMutacion: boolean,
       pilaFragmentos: Set<string>,
-    ): number {
+    ): { alias: number; logins: number } {
       let alias = 0;
+      let logins = 0;
 
       for (const nodo of seleccion.selections) {
         if (nodo.kind === Kind.FIELD) {
           if (nodo.alias) {
             alias += 1;
           }
+          if (esRaizMutacion && nodo.name.value === 'login') {
+            logins += 1;
+          }
           if (nodo.selectionSet) {
-            alias += contarAlias(nodo.selectionSet, pilaFragmentos);
+            const sub = contarEnSeleccion(nodo.selectionSet, false, pilaFragmentos);
+            alias += sub.alias;
           }
         } else if (nodo.kind === Kind.INLINE_FRAGMENT) {
-          alias += contarAlias(nodo.selectionSet, pilaFragmentos);
+          const sub = contarEnSeleccion(nodo.selectionSet, esRaizMutacion, pilaFragmentos);
+          alias += sub.alias;
+          logins += sub.logins;
         } else if (nodo.kind === Kind.FRAGMENT_SPREAD) {
           const nombre = nodo.name.value;
           if (pilaFragmentos.has(nombre)) continue;
@@ -207,20 +218,40 @@ export function crearReglaLimiteAlias(
           if (!fragmento) continue;
           const nuevaPila = new Set(pilaFragmentos);
           nuevaPila.add(nombre);
-          alias += contarAlias(fragmento.selectionSet, nuevaPila);
+          const sub = contarEnSeleccion(fragmento.selectionSet, esRaizMutacion, nuevaPila);
+          alias += sub.alias;
+          logins += sub.logins;
         }
       }
 
-      return alias;
+      return { alias, logins };
     }
 
     return {
       OperationDefinition(operacion) {
-        const totalAlias = contarAlias(operacion.selectionSet, new Set<string>());
-        if (totalAlias > maxAlias) {
+        const esMutacion = operacion.operation === 'mutation';
+        const { alias, logins } = contarEnSeleccion(
+          operacion.selectionSet,
+          esMutacion,
+          new Set<string>(),
+        );
+
+        if (alias > maxAlias) {
           contextoValidacion.reportError(
             new GraphQLError(
               `La operación supera el máximo permitido de ${maxAlias} alias.`,
+              {
+                nodes: [operacion],
+                extensions: { code: 'BAD_USER_INPUT' },
+              },
+            ),
+          );
+        }
+
+        if (esMutacion && logins > maxLogin) {
+          contextoValidacion.reportError(
+            new GraphQLError(
+              'Solo se permite un intento de inicio de sesión por operación.',
               {
                 nodes: [operacion],
                 extensions: { code: 'BAD_USER_INPUT' },
