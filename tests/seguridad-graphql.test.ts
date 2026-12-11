@@ -2,11 +2,12 @@ import express from 'express';
 import { expressMiddleware } from '@apollo/server/express4';
 import type { ApolloServer } from '@apollo/server';
 import request from 'supertest';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { crearContexto, type ContextoGraphQL } from '../src/graphql/contexto';
 import { esProduccion } from '../src/graphql/seguridad';
 import { crearServidorApollo } from '../src/graphql/servidor';
+import * as usuarios from '../src/services/usuarios.service';
 
 interface ServidorPruebaHttp {
   app: express.Express;
@@ -347,6 +348,73 @@ describe('Seguridad GraphQL · Falla 26 (Límite de alias por operación)', () =
       expect(res.body.data).toBeUndefined();
       expect(res.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
       expect(res.body.errors[0].message).toBe(MENSAJE_LIMITE_ALIAS);
+    });
+  });
+
+  describe('CA-3: bloqueo de múltiples intentos de Mutation.login en una misma operación', () => {
+    const MENSAJE_UN_SOLO_LOGIN =
+      'Solo se permite un intento de inicio de sesión por operación.';
+
+    test('CA-3: rechaza 2 alias de Mutation.login en una misma operación sin invocar usuarios.autenticar', async () => {
+      const { app } = await crearAppGraphqlConOpciones({ produccion: false });
+      const espiaAutenticar = vi.spyOn(usuarios, 'autenticar').mockResolvedValue(null);
+
+      try {
+        const res = await request(app)
+          .post('/graphql')
+          .set('Content-Type', 'application/json')
+          .send({
+            operationName: 'DosLogins',
+            query: `
+              mutation DosLogins {
+                i1: login(usuario: "barista", contrasena: "clave-1") { id }
+                i2: login(usuario: "barista", contrasena: "clave-2") { id }
+              }
+            `,
+          });
+
+        expect(res.status).toBe(400);
+        expect(res.body.data).toBeUndefined();
+        expect(res.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+        expect(res.body.errors[0].message).toBe(MENSAJE_UN_SOLO_LOGIN);
+        expect(espiaAutenticar).not.toHaveBeenCalled();
+      } finally {
+        espiaAutenticar.mockRestore();
+      }
+    });
+
+    test('CA-3: rechaza múltiples Mutation.login ocultos mediante fragmentos sobre Mutation', async () => {
+      const { app } = await crearAppGraphqlConOpciones({ produccion: false });
+      const espiaAutenticar = vi.spyOn(usuarios, 'autenticar').mockResolvedValue(null);
+
+      try {
+        const res = await request(app)
+          .post('/graphql')
+          .set('Content-Type', 'application/json')
+          .send({
+            operationName: 'LoginEnFragmentos',
+            query: `
+              mutation LoginEnFragmentos {
+                ...L1
+                ...L2
+              }
+              fragment L1 on Mutation {
+                i1: login(usuario: "barista", contrasena: "clave-1") { id }
+              }
+              fragment L2 on Mutation {
+                i2: login(usuario: "barista", contrasena: "clave-2") { id }
+              }
+            `,
+          });
+
+        expect(res.status).toBe(400);
+        expect(res.body.data).toBeUndefined();
+        expect(res.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+        expect(res.body.errors[0].message).toBe(MENSAJE_UN_SOLO_LOGIN);
+        expect(espiaAutenticar).not.toHaveBeenCalled();
+      } finally {
+        espiaAutenticar.mockRestore();
+      }
     });
   });
 });
