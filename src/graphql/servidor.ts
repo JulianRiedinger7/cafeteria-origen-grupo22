@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { ApolloServer } from '@apollo/server';
+import { ApolloServer, type ApolloServerPlugin } from '@apollo/server';
+import { ApolloServerPluginLandingPageDisabled } from '@apollo/server/plugin/disabled';
 import type { ContextoGraphQL } from './contexto';
 import { resolvers } from './resolvers';
 import { esProduccion, formatearError, obtenerReglasValidacion } from './seguridad';
@@ -19,6 +20,9 @@ export function cargarTypeDefs(): string {
  */
 export function crearServidorApollo(): ApolloServer<ContextoGraphQL> {
   const produccion = esProduccion();
+  const plugins: ApolloServerPlugin<ContextoGraphQL>[] = produccion
+    ? [ApolloServerPluginLandingPageDisabled()]
+    : [];
 
   return new ApolloServer<ContextoGraphQL>({
     typeDefs: cargarTypeDefs(),
@@ -26,9 +30,10 @@ export function crearServidorApollo(): ApolloServer<ContextoGraphQL> {
     formatError: formatearError,
     validationRules: obtenerReglasValidacion(),
     introspection: !produccion,
+    plugins,
     csrfPrevention: true,
     includeStacktraceInErrorResponses: false,
-    // TODO (Falla 25): deshabilitar landing page en producción (CA-2) y opción explícita (CA-4).
+    // TODO (Falla 25): opción explícita `produccion` (CA-4).
     // TODO (Falla 29): configurar explícitamente política de batching (`allowBatchedHttpRequests`).
   });
 }
