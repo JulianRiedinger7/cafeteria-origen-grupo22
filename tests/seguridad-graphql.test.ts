@@ -32,23 +32,27 @@ async function conNodeEnv<T>(valor: string, fn: () => Promise<T> | T): Promise<T
   }
 }
 
+async function crearAppGraphqlConOpciones(
+  opciones?: { produccion?: boolean },
+): Promise<ServidorPruebaHttp> {
+  const servidor = crearServidorApollo(opciones);
+  await servidor.start();
+  servidoresAbiertos.push(servidor);
+
+  const app = express();
+  app.use(
+    '/graphql',
+    express.json(),
+    expressMiddleware<ContextoGraphQL>(servidor, {
+      context: crearContexto,
+    }),
+  );
+
+  return { app, servidor };
+}
+
 async function crearAppGraphqlEnEntorno(nodeEnv: string): Promise<ServidorPruebaHttp> {
-  return conNodeEnv(nodeEnv, async () => {
-    const servidor = crearServidorApollo();
-    await servidor.start();
-    servidoresAbiertos.push(servidor);
-
-    const app = express();
-    app.use(
-      '/graphql',
-      express.json(),
-      expressMiddleware<ContextoGraphQL>(servidor, {
-        context: crearContexto,
-      }),
-    );
-
-    return { app, servidor };
-  });
+  return conNodeEnv(nodeEnv, async () => crearAppGraphqlConOpciones());
 }
 
 afterEach(async () => {
@@ -171,6 +175,57 @@ describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en produc
       expect(res.body.data).toBeUndefined();
       expect(res.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
       expect(res.body.errors[0].message).toBe(MENSAJE_INTROSPECCION_DESHABILITADA);
+    });
+  });
+
+  describe('CA-4: configuración explícita por entorno y ausencia de regresiones', () => {
+    test('CA-4: crearServidorApollo({ produccion: true }) bloquea introspección y permite salud y __typename en NODE_ENV=test', async () => {
+      const { app } = await crearAppGraphqlConOpciones({ produccion: true });
+
+      const resIntro = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'IntrospeccionExplicita',
+          query: 'query IntrospeccionExplicita { __schema { types { name } } }',
+        });
+
+      expect(resIntro.status).toBe(400);
+      expect(resIntro.body.data).toBeUndefined();
+      expect(resIntro.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(resIntro.body.errors[0].message).toBe(MENSAJE_INTROSPECCION_DESHABILITADA);
+
+      const resSalud = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'Salud',
+          query: 'query Salud { salud __typename }',
+        });
+
+      expect(resSalud.status).toBe(200);
+      expect(resSalud.body.errors).toBeUndefined();
+      expect(resSalud.body.data).toEqual({ salud: 'ok', __typename: 'Query' });
+    });
+
+    test('CA-4: crearServidorApollo({ produccion: false }) mantiene la introspección habilitada en desarrollo/test', async () => {
+      const { app } = await conNodeEnv('production', () =>
+        crearAppGraphqlConOpciones({ produccion: false }),
+      );
+
+      const res = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'IntrospeccionDev',
+          query: 'query IntrospeccionDev { __schema { queryType { name } } }',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.errors).toBeUndefined();
+      expect(res.body.data).toEqual({
+        __schema: { queryType: { name: 'Query' } },
+      });
     });
   });
 });
