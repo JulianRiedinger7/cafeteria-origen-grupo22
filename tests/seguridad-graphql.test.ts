@@ -418,3 +418,192 @@ describe('Seguridad GraphQL · Falla 26 (Límite de alias por operación)', () =
     });
   });
 });
+
+describe('Seguridad GraphQL · Falla 31 (Sugerencias y mensajes que filtran el esquema en producción)', () => {
+  const MENSAJE_CONSULTA_INVALIDA = 'La consulta GraphQL no es válida.';
+
+  describe('CA-1: oculta sugerencias y detalles del esquema en errores de validación de producción', () => {
+    test('CA-1: oculta sugerencias y nombres reales ante typos en Query y Mutation en producción', async () => {
+      const { app } = await crearAppGraphqlConOpciones({ produccion: true });
+
+      const resQuery = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'TypoCampo',
+          query: 'query TypoCampo { usuarioss { id } }',
+        });
+
+      expect(resQuery.status).toBe(400);
+      expect(resQuery.body.data).toBeUndefined();
+      expect(resQuery.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(resQuery.body.errors[0].message).toBe(MENSAJE_CONSULTA_INVALIDA);
+      const textoQuery = JSON.stringify(resQuery.body);
+      expect(textoQuery).not.toContain('Did you mean');
+      expect(textoQuery).not.toContain('usuarios');
+      expect(textoQuery).not.toContain('usuarioss');
+
+      const resMutation = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'TypoMutacion',
+          query: 'mutation TypoMutacion { cambiarRo(usuarioId: "1", rol: ADMIN) { id } }',
+        });
+
+      expect(resMutation.status).toBe(400);
+      expect(resMutation.body.data).toBeUndefined();
+      expect(resMutation.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(resMutation.body.errors[0].message).toBe(MENSAJE_CONSULTA_INVALIDA);
+      const textoMutation = JSON.stringify(resMutation.body);
+      expect(textoMutation).not.toContain('Did you mean');
+      expect(textoMutation).not.toContain('cambiarRol');
+      expect(textoMutation).not.toContain('cambiarRo');
+    });
+
+    test('CA-1: oculta sugerencias de argumentos, tipos y enums literales en producción', async () => {
+      const { app } = await crearAppGraphqlConOpciones({ produccion: true });
+
+      const resArg = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'TypoArgumento',
+          query: 'mutation TypoArgumento { probarConexion(hostt: "127.0.0.1") }',
+        });
+
+      expect(resArg.status).toBe(400);
+      expect(Array.isArray(resArg.body.errors)).toBe(true);
+      for (const err of resArg.body.errors as Array<{
+        message: string;
+        extensions: Record<string, unknown>;
+      }>) {
+        expect(err.extensions).toEqual({ code: 'BAD_USER_INPUT' });
+        expect(err.message).toBe(MENSAJE_CONSULTA_INVALIDA);
+      }
+      const textoArg = JSON.stringify(resArg.body);
+      expect(textoArg).not.toContain('Did you mean');
+      expect(textoArg).not.toContain('host');
+      expect(textoArg).not.toContain('String!');
+
+      const resTipo = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'TypoTipo',
+          query: 'query TypoTipo { ... on Usuari { id } }',
+        });
+
+      expect(resTipo.status).toBe(400);
+      expect(resTipo.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(resTipo.body.errors[0].message).toBe(MENSAJE_CONSULTA_INVALIDA);
+      const textoTipo = JSON.stringify(resTipo.body);
+      expect(textoTipo).not.toContain('Did you mean');
+      expect(textoTipo).not.toContain('Usuario');
+      expect(textoTipo).not.toContain('Usuari');
+
+      const resEnum = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'TypoEnumLiteral',
+          query: 'mutation TypoEnumLiteral { cambiarRol(usuarioId: "1", rol: ADMINN) { id } }',
+        });
+
+      expect(resEnum.status).toBe(400);
+      expect(resEnum.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(resEnum.body.errors[0].message).toBe(MENSAJE_CONSULTA_INVALIDA);
+      const textoEnum = JSON.stringify(resEnum.body);
+      expect(textoEnum).not.toContain('Did you mean');
+      expect(textoEnum).not.toContain('ADMIN');
+      expect(textoEnum).not.toContain('Rol');
+    });
+  });
+
+  describe('CA-2: errores controlados de reglas propias, Zod y autorización se conservan en producción', () => {
+    test('CA-2: preserva mensajes en castellano de Falla 25, Falla 26, Zod y autorización en producción', async () => {
+      const { app } = await crearAppGraphqlConOpciones({ produccion: true });
+
+      const resIntro = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'Intro',
+          query: 'query Intro { __schema { types { name } } }',
+        });
+      expect(resIntro.status).toBe(400);
+      expect(resIntro.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(resIntro.body.errors[0].message).toBe(MENSAJE_INTROSPECCION_DESHABILITADA);
+
+      const resAlias = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'SeisAliasProd',
+          query:
+            'query SeisAliasProd { a1: salud a2: salud a3: salud a4: salud a5: salud a6: salud }',
+        });
+      expect(resAlias.status).toBe(400);
+      expect(resAlias.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(resAlias.body.errors[0].message).toBe(
+        'La operación supera el máximo permitido de 5 alias.',
+      );
+
+      const resDosLogins = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'DosLoginsProd',
+          query:
+            'mutation DosLoginsProd { i1: login(usuario: "a", contrasena: "b") { id } i2: login(usuario: "c", contrasena: "d") { id } }',
+        });
+      expect(resDosLogins.status).toBe(400);
+      expect(resDosLogins.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(resDosLogins.body.errors[0].message).toBe(
+        'Solo se permite un intento de inicio de sesión por operación.',
+      );
+
+      const resZod = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'LoginVacioProd',
+          query: 'mutation LoginVacioProd { login(usuario: "   ", contrasena: "x") { id } }',
+        });
+      expect(resZod.status).toBe(200);
+      expect(resZod.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(resZod.body.errors[0].message).toBe('El usuario es obligatorio.');
+
+      const resAuth = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'UsuariosAnonProd',
+          query: 'query UsuariosAnonProd { usuarios { id } }',
+        });
+      expect(resAuth.status).toBe(200);
+      expect(resAuth.body.errors[0].extensions).toEqual({ code: 'UNAUTHENTICATED' });
+      expect(resAuth.body.errors[0].message).toBe(
+        'Necesitás iniciar sesión para realizar esta operación.',
+      );
+    });
+  });
+
+  describe('CA-4: entorno de desarrollo/test conserva sugerencias útiles', () => {
+    test('CA-4: en desarrollo (produccion: false) se mantienen las sugerencias Did you mean', async () => {
+      const { app } = await crearAppGraphqlConOpciones({ produccion: false });
+
+      const res = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'TypoCampoDev',
+          query: 'query TypoCampoDev { usuarioss { id } }',
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(res.body.errors[0].message).toContain('Did you mean "usuarios"?');
+    });
+  });
+});
