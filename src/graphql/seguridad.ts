@@ -4,7 +4,6 @@ import {
   type ValidationRule,
 } from 'graphql';
 import { ZodError, type ZodType } from 'zod';
-import config from '../config';
 import type { Rol, UsuarioSesion } from '../tipos';
 import type { ContextoGraphQL } from './contexto';
 
@@ -135,6 +134,15 @@ export function formatearError(
   }
 
   if (CODIGOS_GRAPHQL_CLIENTE.has(codigo)) {
+    if (errorFormateado.extensions?.validationErrorCode === 'INTROSPECTION_DISABLED') {
+      return {
+        message: 'La introspección de GraphQL está deshabilitada en este entorno.',
+        ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
+        ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+        extensions: { code: 'BAD_USER_INPUT' },
+      };
+    }
+
     // TODO (Falla 31): desactivar sugerencias de esquema en producción.
     return {
       message: errorFormateado.message,
@@ -151,8 +159,8 @@ export function formatearError(
   };
 }
 
-export function esProduccion(): boolean {
-  return config.nodeEnv === 'production';
+export function esProduccion(nodeEnv: string | undefined = process.env.NODE_ENV): boolean {
+  return nodeEnv === 'production';
 }
 
 /**
