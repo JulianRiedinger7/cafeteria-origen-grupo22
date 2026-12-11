@@ -589,6 +589,48 @@ describe('Seguridad GraphQL · Falla 31 (Sugerencias y mensajes que filtran el e
     });
   });
 
+  describe('CA-3: errores de coerción de variables en producción tampoco filtran sugerencias ni el esquema', () => {
+    const MENSAJE_VARIABLES_INVALIDAS =
+      'Los parámetros enviados en la operación no son válidos.';
+
+    test('CA-3: oculta sugerencias Did you mean y detalles del enum Rol ante variables inválidas en producción', async () => {
+      const { app } = await crearAppGraphqlConOpciones({ produccion: true });
+
+      const resEnumVar = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'TypoEnumVariable',
+          query:
+            'mutation TypoEnumVariable($r: Rol!) { cambiarRol(usuarioId: "1", rol: $r) { id } }',
+          variables: { r: 'ADMINN' },
+        });
+
+      expect(resEnumVar.body.data).toBeUndefined();
+      expect(resEnumVar.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(resEnumVar.body.errors[0].message).toBe(MENSAJE_VARIABLES_INVALIDAS);
+      const texto = JSON.stringify(resEnumVar.body);
+      expect(texto).not.toContain('Did you mean');
+      expect(texto).not.toContain('ADMIN');
+      expect(texto).not.toContain('Rol');
+      expect(texto).not.toContain('ADMINN');
+
+      const resTipoVar = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send({
+          operationName: 'TipoVariableInvalido',
+          query:
+            'mutation TipoVariableInvalido($r: Rol!) { cambiarRol(usuarioId: "1", rol: $r) { id } }',
+          variables: { r: 123 },
+        });
+
+      expect(resTipoVar.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(resTipoVar.body.errors[0].message).toBe(MENSAJE_VARIABLES_INVALIDAS);
+      expect(JSON.stringify(resTipoVar.body)).not.toContain('Rol');
+    });
+  });
+
   describe('CA-4: entorno de desarrollo/test conserva sugerencias útiles', () => {
     test('CA-4: en desarrollo (produccion: false) se mantienen las sugerencias Did you mean', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: false });
