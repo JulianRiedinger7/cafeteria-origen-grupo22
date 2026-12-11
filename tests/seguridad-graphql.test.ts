@@ -125,7 +125,7 @@ describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en produc
       expect(res.text.toLowerCase()).not.toContain('sandbox');
     });
 
-    test('CA-2: GET /graphql con Accept text/html y Apollo-Require-Preflight tampoco sirve HTML en producción', async () => {
+    test('CA-2: GET /graphql con Accept text/html y Apollo-Require-Preflight responde HTTP 406 sin HTML en producción', async () => {
       const { app } = await crearAppGraphqlEnEntorno('production');
 
       const res = await request(app)
@@ -133,7 +133,7 @@ describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en produc
         .set('Accept', 'text/html')
         .set('Apollo-Require-Preflight', 'true');
 
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(406);
       expect(res.headers['content-type'] ?? '').not.toContain('text/html');
       expect(res.text).not.toContain('Apollo Server');
       expect(res.text).not.toContain('apollo-server-landing-page');
