@@ -3,7 +3,7 @@ import path from 'path';
 import { ApolloServer } from '@apollo/server';
 import type { ContextoGraphQL } from './contexto';
 import { resolvers } from './resolvers';
-import { formatearError, obtenerReglasValidacion } from './seguridad';
+import { esProduccion, formatearError, obtenerReglasValidacion } from './seguridad';
 
 const RUTA_ESQUEMA = path.join(__dirname, 'schema.graphql');
 
@@ -18,14 +18,17 @@ export function cargarTypeDefs(): string {
  * tests de resolvers (`server.executeOperation`).
  */
 export function crearServidorApollo(): ApolloServer<ContextoGraphQL> {
+  const produccion = esProduccion();
+
   return new ApolloServer<ContextoGraphQL>({
     typeDefs: cargarTypeDefs(),
     resolvers,
     formatError: formatearError,
     validationRules: obtenerReglasValidacion(),
+    introspection: !produccion,
     csrfPrevention: true,
     includeStacktraceInErrorResponses: false,
-    // TODO (Falla 25): deshabilitar introspección y landing page en producción.
+    // TODO (Falla 25): deshabilitar landing page en producción (CA-2) y opción explícita (CA-4).
     // TODO (Falla 29): configurar explícitamente política de batching (`allowBatchedHttpRequests`).
   });
 }
