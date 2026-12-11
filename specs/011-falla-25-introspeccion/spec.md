@@ -44,7 +44,9 @@ Cada criterio se convierte en al menos un test en `tests/seguridad-graphql.test.
   - Dado `esProduccion()` en `src/graphql/seguridad.ts`, cuando `process.env.NODE_ENV` es `'production'`, entonces devuelve `true`; cuando es `'development'` o `'test'`, entonces devuelve `false` (evaluado dinámicamente sin depender del valor congelado al importar `config.ts`).
   - Dado `crearServidorApollo()` inicializado con `NODE_ENV=production`, cuando un cliente envía una consulta con `__schema` (`query IntrospeccionEsquema { __schema { types { name } } }`) o `__type` (`query IntrospeccionTipo { __type(name: "Mutation") { name fields { name } } }`), entonces el servidor rechaza la operación sin devolver `data`, con `extensions.code = "BAD_USER_INPUT"` y el mensaje en castellano `"La introspección de GraphQL está deshabilitada en este entorno."`, sin exponer `"Apollo Server"`, `"introspection: true"` ni nombres internos de configuración.
 - **CA-2 (Landing page / Sandbox / Playground deshabilitados en producción):**
-  - Dado el endpoint HTTP `/graphql` montado con `crearServidorApollo()` en `NODE_ENV=production`, cuando un cliente solicita `GET /graphql` con cabecera `Accept: text/html` (tanto sin cabeceras extra como enviando `Apollo-Require-Preflight: true`), entonces responde con HTTP `400` y `Content-Type` distinto de `text/html` (JSON), sin devolver HTML ni referencias a Apollo Sandbox, GraphQL Playground, `"Apollo Server"` ni scripts del CDN de Apollo.
+  - Dado el endpoint HTTP `/graphql` montado con `crearServidorApollo()` en `NODE_ENV=production`, cuando un cliente solicita `GET /graphql` con cabecera `Accept: text/html`:
+    - sin cabecera de preflight, entonces responde HTTP `400` (bloqueo `csrfPrevention`) y `Content-Type` distinto de `text/html`, sin devolver HTML ni referencias a Apollo Sandbox, GraphQL Playground, `"Apollo Server"` ni scripts del CDN de Apollo;
+    - enviando `Apollo-Require-Preflight: true`, entonces responde HTTP `406` (*Not Acceptable*, negociación de contenido GraphQL-over-HTTP al no haber landing page HTML) y `Content-Type` distinto de `text/html`, sin devolver HTML ni referencias a `"Apollo Server"` ni scripts del CDN.
 - **CA-3 (Evasión por `GET`, alias o fragmentos también bloqueada en producción):**
   - Dado el endpoint HTTP `/graphql` en `NODE_ENV=production`, cuando un cliente intenta consultar introspección mediante `GET /graphql?query={__schema{types{name}}}` con `Apollo-Require-Preflight: true`, o mediante `POST /graphql` ocultando `__schema` o `__type` detrás de alias y fragmentos (`query Evasion { ...F } fragment F on Query { s: __schema { types { name } } }`), entonces el servidor rechaza la operación con HTTP `400`, `extensions.code = "BAD_USER_INPUT"` y el mensaje seguro en castellano, sin devolver datos del esquema.
 - **CA-4 (Configuración explícita por entorno y ausencia de regresiones):**
@@ -58,7 +60,8 @@ Cada criterio se convierte en al menos un test en `tests/seguridad-graphql.test.
 | Consulta con `__schema` en producción | `400` / `BAD_USER_INPUT` | `"La introspección de GraphQL está deshabilitada en este entorno."` |
 | Consulta con `__type` en producción | `400` / `BAD_USER_INPUT` | `"La introspección de GraphQL está deshabilitada en este entorno."` |
 | Introspección en producción oculta en alias, fragmento o `GET` | `400` / `BAD_USER_INPUT` | `"La introspección de GraphQL está deshabilitada en este entorno."` |
-| `GET /graphql` con `Accept: text/html` en producción | `400` / `BAD_USER_INPUT` (sin HTML) | Error JSON de petición inválida / CSRF (sin landing page ni Sandbox) |
+| `GET /graphql` con `Accept: text/html` sin preflight en producción | `400` (sin HTML) | Error de bloqueo CSRF (sin landing page ni Sandbox) |
+| `GET /graphql` con `Accept: text/html` + `Apollo-Require-Preflight: true` en producción | `406` (sin HTML) | Error *Not Acceptable* por negociación de contenido (sin landing page ni Sandbox) |
 
 ## 5. Seguridad y consideraciones
 
