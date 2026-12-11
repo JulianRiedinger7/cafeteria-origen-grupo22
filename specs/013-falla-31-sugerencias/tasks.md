@@ -1,0 +1,14 @@
+# Tareas 013 — Falla 31: Mensajes que filtran el esquema y sugerencias en producción
+
+> Orden obligatorio SDD → TDD incremental (baby steps):
+> commit `spec:`, luego `test: ... CA-X (rojo)` → `fix: ... CA-X (verde)` por cada ciclo.
+
+- [ ] **T0 (Spec):** Observar la fuga de sugerencias y esquema en `localhost` bajo `NODE_ENV=production` y redactar `specs/013-falla-31-sugerencias/{spec.md,plan.md,tasks.md}` → commit `spec: 013 falla 31 desactivar sugerencias y fuga de esquema en produccion`.
+- [ ] **Ciclo 1 (`CA-1`, `CA-2` y `CA-4` · Deshabilitar sugerencias y fugas de esquema en validación de producción sin regresiones):**
+  - Test en rojo: `tests/seguridad-graphql.test.ts` (`CA-1`: typos en campo `Query`, mutación, argumento + requerido, tipo y enum literal no filtran `"Did you mean"` ni nombres del esquema en producción; `CA-2`: reglas controladas de Falla 25/26 y errores Zod mantienen su mensaje en producción; `CA-4`: en desarrollo `{ produccion: false }` se conservan las sugerencias). Confirmar fallo con `npm run test:seguridad` → commit `test: 013 falla 31 ocultar sugerencias en validacion de produccion CA-1 CA-2 CA-4 (rojo)`.
+  - Implementación en verde: configurar `hideSchemaDetailsFromClientErrors: produccion`, `ApolloServerPluginDisableSuggestions()` y `crearFormateadorError({ produccion })` (rama de errores GraphQL cliente + `esErrorControlado: true`) en `src/graphql/servidor.ts` y `src/graphql/seguridad.ts`. Verificar `npm run typecheck` y `npm run test:seguridad` → commit `fix: 013 falla 31 ocultar sugerencias en validacion de produccion CA-1 CA-2 CA-4 (verde)`.
+- [ ] **Ciclo 2 (`CA-3` · Ocultar sugerencias y fuga de esquema en coerción de variables en producción):**
+  - Test en rojo: `tests/seguridad-graphql.test.ts` (`CA-3`: `variables: { r: "ADMINN" }` sobre enum `Rol!` en producción responde `BAD_USER_INPUT` con mensaje genérico sin `"Did you mean"`, `"ADMIN"`, `"Rol"` ni reflejar `"ADMINN"`). Confirmar fallo en rojo (demostrando que `ApolloServerPluginDisableSuggestions()` por sí solo no cubre coerción de variables) → commit `test: 013 falla 31 sanitizar errores de coercion de variables CA-3 (rojo)`.
+  - Implementación en verde: agregar `eliminarSugerenciasEsquema()` y sanitización de coerción de variables en `crearFormateadorError()` (`src/graphql/seguridad.ts`). Verificar `npm run typecheck` y `npm run test:seguridad` → commit `fix: 013 falla 31 sanitizar errores de coercion de variables CA-3 (verde)`.
+- [ ] **T3 (Documentación):** Completar la sección de **Falla 31** en `SEGURIDAD-GRAPHQL.md` y marcar tareas completadas en `specs/013-falla-31-sugerencias/tasks.md` → commit `docs: 013 reflexion falla 31 en SEGURIDAD-GRAPHQL y tareas completadas`.
+- [ ] **Verificación final:** `npm run codegen`, `npm run typecheck`, `npm test`, `npm run test:seguridad` y `npm run check:security` (37/37) en verde antes de abrir PR hacia `dev`.
