@@ -3,7 +3,7 @@
 - **Rama:** `fix/falla-31-sugerencias`
 - **Responsable:** Integrante 1 (Julián)
 - **Revisor:** Equipo (revisión en PR hacia `dev`)
-- **Estado:** Borrador (pendiente de aprobación antes de implementar)
+- **Estado:** Implementada (verificada con TDD)
 
 ## 1. Resumen y objetivo
 
