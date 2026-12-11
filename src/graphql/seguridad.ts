@@ -1,6 +1,9 @@
 import {
   GraphQLError,
+  Kind,
+  type FragmentDefinitionNode,
   type GraphQLFormattedError,
+  type SelectionSetNode,
   type ValidationRule,
 } from 'graphql';
 import { ZodError, type ZodType } from 'zod';
@@ -163,11 +166,78 @@ export function esProduccion(nodeEnv: string | undefined = process.env.NODE_ENV)
   return nodeEnv === 'production';
 }
 
+export const MAX_ALIAS_POR_OPERACION = 5;
+
+/**
+ * Regla de validación de GraphQL que limita la cantidad de alias efectivos
+ * por operación (Falla 26), expandiendo fragmentos inline y nombrados con
+ * protección frente a ciclos.
+ */
+export function crearReglaLimiteAlias(
+  maxAlias: number = MAX_ALIAS_POR_OPERACION,
+): ValidationRule {
+  return (contextoValidacion) => {
+    const fragmentos = new Map<string, FragmentDefinitionNode>();
+    for (const definicion of contextoValidacion.getDocument().definitions) {
+      if (definicion.kind === Kind.FRAGMENT_DEFINITION) {
+        fragmentos.set(definicion.name.value, definicion);
+      }
+    }
+
+    function contarAlias(
+      seleccion: SelectionSetNode,
+      pilaFragmentos: Set<string>,
+    ): number {
+      let alias = 0;
+
+      for (const nodo of seleccion.selections) {
+        if (nodo.kind === Kind.FIELD) {
+          if (nodo.alias) {
+            alias += 1;
+          }
+          if (nodo.selectionSet) {
+            alias += contarAlias(nodo.selectionSet, pilaFragmentos);
+          }
+        } else if (nodo.kind === Kind.INLINE_FRAGMENT) {
+          alias += contarAlias(nodo.selectionSet, pilaFragmentos);
+        } else if (nodo.kind === Kind.FRAGMENT_SPREAD) {
+          const nombre = nodo.name.value;
+          if (pilaFragmentos.has(nombre)) continue;
+          const fragmento = fragmentos.get(nombre);
+          if (!fragmento) continue;
+          const nuevaPila = new Set(pilaFragmentos);
+          nuevaPila.add(nombre);
+          alias += contarAlias(fragmento.selectionSet, nuevaPila);
+        }
+      }
+
+      return alias;
+    }
+
+    return {
+      OperationDefinition(operacion) {
+        const totalAlias = contarAlias(operacion.selectionSet, new Set<string>());
+        if (totalAlias > maxAlias) {
+          contextoValidacion.reportError(
+            new GraphQLError(
+              `La operación supera el máximo permitido de ${maxAlias} alias.`,
+              {
+                nodes: [operacion],
+                extensions: { code: 'BAD_USER_INPUT' },
+              },
+            ),
+          );
+        }
+      },
+    };
+  };
+}
+
 /**
  * Reglas de validación adicionales de GraphQL.
- * Se completan con SDD + TDD en las fallas 26 (alias), 27 (profundidad),
+ * Incluye Falla 26 (límite de alias) y se completa con las fallas 27 (profundidad),
  * 28 (costo) y 31 (sugerencias en producción).
  */
 export function obtenerReglasValidacion(): ValidationRule[] {
-  return [];
+  return [crearReglaLimiteAlias()];
 }
