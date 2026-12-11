@@ -119,13 +119,27 @@ export interface OpcionesFormateadorError {
 }
 
 const MENSAJE_CONSULTA_INVALIDA = 'La consulta GraphQL no es válida.';
+const MENSAJE_VARIABLES_INVALIDAS =
+  'Los parámetros enviados en la operación no son válidos.';
+const PATRON_COERCION_VARIABLE =
+  /^Variable "\$[^"]+" (?:got invalid value|of required type)\b/;
+const PATRON_SUGERENCIA_ESQUEMA =
+  /(?:,?\s*did you mean to use\b[^?]*\?|\s*Did you mean\b[^?]*\?|\s*¿Quisiste decir\b[^?]*\?)/i;
+
+/** Remueve sugerencias de esquema ("Did you mean ...?" / "¿Quisiste decir ...?"). */
+export function eliminarSugerenciasEsquema(mensaje: string): string {
+  return mensaje
+    .replace(new RegExp(PATRON_SUGERENCIA_ESQUEMA.source, 'gi'), '')
+    .trim();
+}
 
 /**
  * Crea la función `formatError` para Apollo Server 4:
  *  - Conserva los 5 códigos esperados sin exponer `stacktrace`.
- *  - En producción oculta sugerencias y detalles del esquema en errores de
- *    validación/sintaxis GraphQL (Falla 31), preservando mensajes controlados
- *    de nuestras propias reglas (Fallas 25 y 26).
+ *  - En producción oculta sugerencias y detalles del esquema tanto en errores de
+ *    validación/sintaxis GraphQL como en coerción de variables (Falla 31),
+ *    preservando mensajes controlados de nuestras propias reglas (Fallas 25 y 26)
+ *    y de validaciones Zod / dominio.
  *  - Convierte errores no previstos en `INTERNAL_SERVER_ERROR` genérico.
  */
 export function crearFormateadorError(
@@ -142,6 +156,19 @@ export function crearFormateadorError(
         : 'INTERNAL_SERVER_ERROR';
 
     if (CODIGOS_ESPERADOS.has(codigo)) {
+      if (
+        produccion &&
+        codigo === 'BAD_USER_INPUT' &&
+        (PATRON_COERCION_VARIABLE.test(errorFormateado.message) ||
+          PATRON_SUGERENCIA_ESQUEMA.test(errorFormateado.message))
+      ) {
+        return {
+          message: MENSAJE_VARIABLES_INVALIDAS,
+          ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+          extensions: { code: 'BAD_USER_INPUT' },
+        };
+      }
+
       return {
         message: errorFormateado.message,
         ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
