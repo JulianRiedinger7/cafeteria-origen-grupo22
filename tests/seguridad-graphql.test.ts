@@ -112,6 +112,34 @@ describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en produc
     });
   });
 
+  describe('CA-2: landing page / Apollo Sandbox / Playground deshabilitados en producción', () => {
+    test('CA-2: GET /graphql con Accept text/html responde HTTP 400 JSON y nunca HTML en producción', async () => {
+      const { app } = await crearAppGraphqlEnEntorno('production');
+
+      const res = await request(app).get('/graphql').set('Accept', 'text/html');
+
+      expect(res.status).toBe(400);
+      expect(res.headers['content-type'] ?? '').not.toContain('text/html');
+      expect(res.text).not.toContain('Apollo Server');
+      expect(res.text).not.toContain('apollo-server-landing-page');
+      expect(res.text.toLowerCase()).not.toContain('sandbox');
+    });
+
+    test('CA-2: GET /graphql con Accept text/html y Apollo-Require-Preflight tampoco sirve HTML en producción', async () => {
+      const { app } = await crearAppGraphqlEnEntorno('production');
+
+      const res = await request(app)
+        .get('/graphql')
+        .set('Accept', 'text/html')
+        .set('Apollo-Require-Preflight', 'true');
+
+      expect(res.status).toBe(400);
+      expect(res.headers['content-type'] ?? '').not.toContain('text/html');
+      expect(res.text).not.toContain('Apollo Server');
+      expect(res.text).not.toContain('apollo-server-landing-page');
+    });
+  });
+
   describe('CA-3: evasión por GET, alias y fragmentos también bloqueada en producción', () => {
     test('CA-3: bloquea introspección por GET /graphql con cabecera de preflight', async () => {
       const { app } = await crearAppGraphqlEnEntorno('production');
