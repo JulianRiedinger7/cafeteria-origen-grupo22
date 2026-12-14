@@ -1,0 +1,18 @@
+# Tareas 019 — Cliente GraphQL compartido y migración del panel de administración
+
+> Orden obligatorio SDD → TDD incremental (baby steps):
+> primero aprobar y commitear `spec:`, luego repetir `test: ... CA-X (rojo)` → `feat: ... CA-X (verde)` por cada bloque cohesivo.
+
+- [ ] **T0 (Spec):** Redactar `specs/019-frontend-graphql-admin/{spec.md,plan.md,tasks.md}` → commit `spec: 019 cliente graphql compartido y migracion admin`. Esperar aprobación antes de implementar.
+- [ ] **Ciclo 1 (`CA-1` y `CA-2` · Cliente `src/public/js/graphql.js`):**
+  - Test en rojo: `tests/unit/graphql-client.test.ts` cubriendo `CA-1` (petición `POST /graphql`, `credentials: 'same-origin'`, headers, body con `operationName`/`query`/`variables`, validación de operación/variables) y `CA-2` (errores GraphQL en HTTP `200`, errores HTTP `400`/`413`/`500`, respuesta no JSON y error de red). Confirmar fallo con `npm test` → commit `test: 019 cliente graphql transporte y manejo de errores CA-1 CA-2 (rojo)`.
+  - Implementación en verde: crear `src/public/js/graphql.js`. Verificar `npm run typecheck` y `npm test` → commit `feat: 019 cliente graphql compartido CA-1 CA-2 (verde)`.
+- [ ] **Ciclo 2 (`CA-3` · Integración real de `graphql.js` contra `POST /graphql`):**
+  - Test en rojo / integración: `tests/integracion/graphql-client.test.ts` levantando Express + Apollo en puerto efímero de `127.0.0.1` y probando `Query.salud`, `Mutation.login` (válido e inválido con `UNAUTHENTICATED`) y `Query.yo` con cookie `sid`. Si requiere soporte de cabecera `Cookie` o ajuste en `crearCliente`, confirmar rojo → verde → commit `test:` / `feat:` correspondiente.
+- [ ] **Ciclo 3 (`CA-4` · Estructura de `admin.html` y flujo de sesión GraphQL + control de rol `ADMIN` en `admin.js`):**
+  - Test en rojo: `tests/unit/admin-frontend.test.ts` verificando `CA-4` (HTML servido con `/js/graphql.js`, filtros `#reporte-desde`/`#reporte-hasta`, `#usuarios-feedback`, `#btn-salud-graphql`, sin scripts inline ni `on*`; `init`/`login`/`logout` vía `OrigenGraphQL.ejecutar`, invalidación CSRF y bloqueo en UI a roles no `ADMIN`). Confirmar fallo → commit `test: 019 migracion sesion y html admin CA-4 (rojo)`.
+  - Implementación en verde: actualizar `src/public/admin.html` y migrar la sesión/acceso de `src/public/js/admin.js` a GraphQL. Verificar `npm test` y `npm run typecheck` → commit `feat: 019 migracion sesion y html admin CA-4 (verde)`.
+- [ ] **Ciclo 4 (`CA-5` y `CA-6` · Operaciones admin en GraphQL, `POST /api/admin/imagenes` y renderizado seguro sin `insertAdjacentHTML`/`innerHTML`):**
+  - Test en rojo: ampliar `tests/unit/admin-frontend.test.ts` cubriendo `CA-5` (`DatosPanelAdmin` combinado, `cambiarRol` y manejo de `FORBIDDEN`, `reportePorOrigen` con fechas, `probarConexion`, `salud`, subida a `/admin/imagenes`) y `CA-6` (ausencia de `innerHTML`/`outerHTML`/`insertAdjacentHTML`, sin `exec(`, renderizado literal de payloads XSS y operaciones nombradas con `variables`). Confirmar fallo → commit `test: 019 operaciones admin graphql e imagenes sin xss CA-5 CA-6 (rojo)`.
+  - Implementación en verde: completar la migración de `src/public/js/admin.js` eliminando `setHtml`/`insertAdjacentHTML` y conectando todas las operaciones del Integrante 1 a GraphQL + `/admin/imagenes`. Verificar `npm run typecheck`, `npm test`, `npm run test:seguridad` y `npm run check:security` → commit `feat: 019 operaciones admin graphql e imagenes sin xss CA-5 CA-6 (verde)`.
+- [ ] **Verificación final:** `npm run codegen`, `npm run typecheck`, `npm test`, `npm run test:seguridad`, `npm run check:security` (37/37) y prueba manual/live en `localhost` de `/admin.html`. Marcar tareas en `specs/019-frontend-graphql-admin/tasks.md`.
