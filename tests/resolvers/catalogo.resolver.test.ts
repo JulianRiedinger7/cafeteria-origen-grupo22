@@ -262,4 +262,106 @@ describe('Resolvers · Catálogo y filtros (productos, producto, variedades)', (
       }
     });
   });
+
+  describe('CA-4: Query.producto(id) existente, inexistente e inactivo', () => {
+    const QUERY_PRODUCTO_POR_ID = `
+      query ProductoPorId($id: ID!) {
+        producto(id: $id) {
+          id
+          nombre
+          tipo
+          variedad
+          tamano
+          gramos
+          precioBase
+          precioPorGramo
+          precio
+          descripcion
+          activo
+        }
+      }
+    `;
+
+    test('CA-4: devuelve un producto activo por id y NOT_FOUND para id inexistente o inactivo', async () => {
+      const server = crearServidorApollo();
+
+      // 1. Producto activo existente
+      const { rows: activos } = await db.query<{ id: number }>(
+        'SELECT id FROM productos WHERE nombre = $1',
+        ['Espresso Pocillo Brasil'],
+      );
+      const idActivo = String(activos[0].id);
+
+      const respOk = await server.executeOperation<{ producto: ProductoGraphqlPrueba }>(
+        {
+          operationName: 'ProductoPorId',
+          query: QUERY_PRODUCTO_POR_ID,
+          variables: { id: idActivo },
+        },
+        { contextValue: contextoAnonimo() },
+      );
+
+      expect(respOk.body.kind).toBe('single');
+      if (respOk.body.kind === 'single') {
+        expect(respOk.body.singleResult.errors).toBeUndefined();
+        expect(respOk.body.singleResult.data?.producto).toEqual({
+          id: idActivo,
+          nombre: 'Espresso Pocillo Brasil',
+          tipo: 'ESPRESSO',
+          variedad: 'Brasil',
+          tamano: 'Pocillo',
+          gramos: 18,
+          precioBase: 2500,
+          precioPorGramo: 140,
+          precio: 5020,
+          descripcion: expect.stringContaining('Brasil'),
+          activo: true,
+        });
+      }
+
+      // 2. Id entero positivo inexistente -> NOT_FOUND
+      const respInexistente = await server.executeOperation<{ producto: ProductoGraphqlPrueba }>(
+        {
+          operationName: 'ProductoPorId',
+          query: QUERY_PRODUCTO_POR_ID,
+          variables: { id: '99999' },
+        },
+        { contextValue: contextoAnonimo() },
+      );
+
+      expect(respInexistente.body.kind).toBe('single');
+      if (respInexistente.body.kind === 'single') {
+        expect(respInexistente.body.singleResult.errors?.[0].extensions?.code).toBe('NOT_FOUND');
+        expect(respInexistente.body.singleResult.errors?.[0].message).toBe('Producto no encontrado.');
+      }
+
+      // 3. Producto inactivo -> NOT_FOUND
+      const { rows: inactivos } = await db.query<{ id: number }>(
+        `INSERT INTO productos (nombre, tipo, variedad, tamano, gramos, precio_base, precio_por_gramo, descripcion, activo)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false)
+         RETURNING id`,
+        ['Producto Inactivo CA4', 'espresso', 'Brasil', 'Pocillo', 18, 2500, 140, 'Inactivo'],
+      );
+      const idInactivo = inactivos[0].id;
+
+      try {
+        const respInactivo = await server.executeOperation<{ producto: ProductoGraphqlPrueba }>(
+          {
+            operationName: 'ProductoPorId',
+            query: QUERY_PRODUCTO_POR_ID,
+            variables: { id: String(idInactivo) },
+          },
+          { contextValue: contextoAnonimo() },
+        );
+
+        expect(respInactivo.body.kind).toBe('single');
+        if (respInactivo.body.kind === 'single') {
+          expect(respInactivo.body.singleResult.errors?.[0].extensions?.code).toBe('NOT_FOUND');
+          expect(respInactivo.body.singleResult.errors?.[0].message).toBe('Producto no encontrado.');
+        }
+      } finally {
+        await db.query('DELETE FROM productos WHERE id = $1', [idInactivo]);
+      }
+    });
+  });
 });
