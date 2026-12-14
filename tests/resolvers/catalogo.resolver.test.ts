@@ -364,4 +364,94 @@ describe('Resolvers · Catálogo y filtros (productos, producto, variedades)', (
       }
     });
   });
+
+  describe('CA-5: Validación de argumentos y rechazo con BAD_USER_INPUT', () => {
+    const QUERY_PRODUCTO_POR_ID = `
+      query ProductoPorId($id: ID!) {
+        producto(id: $id) {
+          id
+          nombre
+        }
+      }
+    `;
+
+    const QUERY_PRODUCTOS_FILTROS = `
+      query CatalogoFiltrado($tipo: TipoProducto, $variedad: String, $q: String) {
+        productos(tipo: $tipo, variedad: $variedad, q: $q) {
+          id
+          nombre
+        }
+      }
+    `;
+
+    test('CA-5: rechaza id inválido en producto y filtros inválidos en productos con BAD_USER_INPUT', async () => {
+      const server = crearServidorApollo();
+
+      for (const id of ['0', '-1', '1.5', 'abc']) {
+        const resp = await server.executeOperation<{ producto: ProductoGraphqlPrueba | null }>(
+          {
+            operationName: 'ProductoPorId',
+            query: QUERY_PRODUCTO_POR_ID,
+            variables: { id },
+          },
+          { contextValue: contextoAnonimo() },
+        );
+
+        expect(resp.body.kind).toBe('single');
+        if (resp.body.kind === 'single') {
+          expect(resp.body.singleResult.errors?.[0].extensions?.code).toBe('BAD_USER_INPUT');
+          expect(resp.body.singleResult.errors?.[0].message).toBe(
+            'El id del producto debe ser un número entero positivo.',
+          );
+        }
+      }
+
+      const casosFiltros: Array<{ variables: Record<string, unknown>; mensaje: string }> = [
+        { variables: { variedad: '' }, mensaje: 'El filtro de variedad no puede estar vacío.' },
+        { variables: { variedad: '   ' }, mensaje: 'El filtro de variedad no puede estar vacío.' },
+        {
+          variables: { variedad: 'A'.repeat(61) },
+          mensaje: 'El filtro de variedad no puede superar los 60 caracteres.',
+        },
+        { variables: { q: '' }, mensaje: 'El término de búsqueda no puede estar vacío.' },
+        { variables: { q: '   ' }, mensaje: 'El término de búsqueda no puede estar vacío.' },
+        {
+          variables: { q: 'A'.repeat(101) },
+          mensaje: 'El término de búsqueda no puede superar los 100 caracteres.',
+        },
+      ];
+
+      for (const caso of casosFiltros) {
+        const resp = await server.executeOperation<{ productos: ProductoGraphqlPrueba[] }>(
+          {
+            operationName: 'CatalogoFiltrado',
+            query: QUERY_PRODUCTOS_FILTROS,
+            variables: caso.variables,
+          },
+          { contextValue: contextoAnonimo() },
+        );
+
+        expect(resp.body.kind).toBe('single');
+        if (resp.body.kind === 'single') {
+          expect(resp.body.singleResult.errors?.[0].extensions?.code).toBe('BAD_USER_INPUT');
+          expect(resp.body.singleResult.errors?.[0].message).toBe(caso.mensaje);
+        }
+      }
+
+      const respTipoInvalido = await server.executeOperation<{ productos: ProductoGraphqlPrueba[] }>(
+        {
+          operationName: 'CatalogoFiltrado',
+          query: QUERY_PRODUCTOS_FILTROS,
+          variables: { tipo: 'CAFE' },
+        },
+        { contextValue: contextoAnonimo() },
+      );
+
+      expect(respTipoInvalido.body.kind).toBe('single');
+      if (respTipoInvalido.body.kind === 'single') {
+        expect(respTipoInvalido.body.singleResult.errors?.[0].extensions?.code).toBe('BAD_USER_INPUT');
+        expect(respTipoInvalido.body.singleResult.data).toBeUndefined();
+      }
+    });
+  });
 });
