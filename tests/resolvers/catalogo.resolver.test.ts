@@ -113,4 +113,49 @@ describe('Resolvers · Catálogo y filtros (productos, producto, variedades)', (
       }
     });
   });
+
+  describe('CA-2: Query.productos filtrado por tipo', () => {
+    const QUERY_PRODUCTOS_POR_TIPO = `
+      query CatalogoPorTipo($tipo: TipoProducto) {
+        productos(tipo: $tipo) {
+          id
+          nombre
+          tipo
+          precio
+          activo
+        }
+      }
+    `;
+
+    test('CA-2: filtra productos activos por tipo ESPRESSO, FILTRADO y PASTELERIA', async () => {
+      const server = crearServidorApollo();
+
+      const casos: Array<{ tipo: 'ESPRESSO' | 'FILTRADO' | 'PASTELERIA'; cantidad: number }> = [
+        { tipo: 'ESPRESSO', cantidad: 9 },
+        { tipo: 'FILTRADO', cantidad: 9 },
+        { tipo: 'PASTELERIA', cantidad: 2 },
+      ];
+
+      for (const caso of casos) {
+        const respuesta = await server.executeOperation<{ productos: ProductoGraphqlPrueba[] }>(
+          {
+            operationName: 'CatalogoPorTipo',
+            query: QUERY_PRODUCTOS_POR_TIPO,
+            variables: { tipo: caso.tipo },
+          },
+          {
+            contextValue: contextoAnonimo(),
+          },
+        );
+
+        expect(respuesta.body.kind).toBe('single');
+        if (respuesta.body.kind === 'single') {
+          expect(respuesta.body.singleResult.errors).toBeUndefined();
+          const productos = respuesta.body.singleResult.data?.productos ?? [];
+          expect(productos).toHaveLength(caso.cantidad);
+          expect(productos.every((p) => p.tipo === caso.tipo && p.activo)).toBe(true);
+        }
+      }
+    });
+  });
 });
