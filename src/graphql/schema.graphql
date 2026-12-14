@@ -52,8 +52,11 @@ type Query {
   """Lista productos activos del catálogo aplicando filtros opcionales."""
   productos(tipo: TipoProducto, variedad: String, q: String): [Producto!]!
 
-  """Obtiene un producto activo del cat�logo por su identificador."""
+  """Obtiene un producto activo del catálogo por su identificador."""
   producto(id: ID!): Producto!
+
+  """Lista las variedades (orígenes) disponibles ordenadas alfabéticamente."""
+  variedades: [String!]!
 
   """Devuelve el usuario autenticado de la sesión actual o null si es anónimo."""
   yo: Usuario

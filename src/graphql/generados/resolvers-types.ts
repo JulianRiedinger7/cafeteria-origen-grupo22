@@ -58,7 +58,7 @@ export type Producto = {
 
 export type Query = {
   __typename?: 'Query';
-  /** Obtiene un producto activo del cat�logo por su identificador. */
+  /** Obtiene un producto activo del catálogo por su identificador. */
   producto: Producto;
   /** Lista productos activos del catálogo aplicando filtros opcionales. */
   productos: Array<Producto>;
@@ -68,6 +68,8 @@ export type Query = {
   salud: Scalars['String']['output'];
   /** Lista todos los usuarios del sistema (solo ADMIN). */
   usuarios: Array<Usuario>;
+  /** Lista las variedades (orígenes) disponibles ordenadas alfabéticamente. */
+  variedades: Array<Scalars['String']['output']>;
   /** Devuelve el usuario autenticado de la sesión actual o null si es anónimo. */
   yo?: Maybe<Usuario>;
 };
@@ -244,6 +246,7 @@ export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends Res
   reportePorOrigen?: Resolver<Array<ResolversTypes['ReporteOrigen']>, ParentType, ContextType, Partial<QueryReportePorOrigenArgs>>;
   salud?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   usuarios?: Resolver<Array<ResolversTypes['Usuario']>, ParentType, ContextType>;
+  variedades?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   yo?: Resolver<Maybe<ResolversTypes['Usuario']>, ParentType, ContextType>;
 };
 

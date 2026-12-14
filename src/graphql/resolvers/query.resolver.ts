@@ -82,6 +82,10 @@ export const queryResolvers: Pick<Resolvers, 'Query'> = {
       return mapearProductoGraphql(producto);
     },
 
+    variedades: async () => {
+      return catalogo.variedades();
+    },
+
     yo: (_parent, _args, contexto) => {
       if (!contexto.usuario) return null;
       return mapearUsuarioGraphql(contexto.usuario);
