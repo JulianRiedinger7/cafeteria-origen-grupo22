@@ -6,6 +6,7 @@ import { describe, expect, test, vi } from 'vitest';
 import app from '../../src/app';
 
 const RUTA_ADMIN_JS = path.join(__dirname, '..', '..', 'src', 'public', 'js', 'admin.js');
+const RUTA_GRAPHQL_JS = path.join(__dirname, '..', '..', 'src', 'public', 'js', 'graphql.js');
 
 interface OperacionGraphQL {
   operationName: string;
@@ -591,5 +592,361 @@ describe('Panel de administración (admin.html y admin.js) · CA-4', () => {
     expect(env.obtener('login-feedback').textContent).toContain(
       'Usuario o contraseña incorrectos.',
     );
+  });
+});
+
+describe('Panel de administración (admin.js) · CA-5 y CA-6', () => {
+  test('CA-5: carga inicial del panel combina usuarios y reportePorOrigen en una única operación DatosPanelAdmin', async () => {
+    const env = crearEntornoAdmin({
+      ejecutarImpl: async (op) => {
+        if (op.operationName === 'Yo') {
+          return { yo: { id: '2', usuario: 'valentina', rol: 'ADMIN', nombre: 'Valentina' } };
+        }
+        if (op.operationName === 'DatosPanelAdmin') {
+          return {
+            usuarios: [
+              { id: '2', usuario: 'valentina', rol: 'ADMIN', nombre: 'Valentina' },
+              { id: '3', usuario: 'barista', rol: 'BARISTA', nombre: 'Sofía' },
+            ],
+            reportePorOrigen: [
+              { origen: 'Colombia', unidades: 4, facturado: 18000 },
+              { origen: 'Brasil', unidades: 2, facturado: 7800 },
+            ],
+          };
+        }
+        return {};
+      },
+    });
+    await esperarMicrotareas();
+
+    const llamadasDatos = env.ejecutarMock.mock.calls.filter(
+      ([op]) => op.operationName === 'DatosPanelAdmin',
+    );
+    expect(llamadasDatos).toHaveLength(1);
+
+    const tablaUsuarios = env.obtener('tabla-usuarios');
+    expect(tablaUsuarios.textContent).toContain('valentina');
+    expect(tablaUsuarios.textContent).toContain('barista');
+    const selectsRol = tablaUsuarios.buscarTodos((n) => n.tagName === 'SELECT');
+    expect(selectsRol).toHaveLength(2);
+    const opciones = selectsRol[0]
+      .buscarTodos((n) => n.tagName === 'OPTION')
+      .map((o) => o.value);
+    expect(opciones).toEqual(['CLIENTE', 'MOZO', 'BARISTA', 'ADMIN']);
+
+    expect(env.obtener('tabla-ventas').textContent).toContain('Colombia');
+    expect(env.obtener('tabla-ventas').textContent).toContain('Brasil');
+    expect(env.obtener('kpis-reportes').textContent).toContain('6');
+
+    // No deben llamarse endpoints REST migrados
+    const urlsRest = env.apiRestMock.mock.calls.map(([u]) => u);
+    expect(urlsRest).not.toContain('/admin/usuarios');
+    expect(urlsRest).not.toContain('/reportes/facturacion');
+    expect(urlsRest).not.toContain('/reportes/mas-vendido');
+    expect(urlsRest).not.toContain('/reportes/cantidad-vendida');
+    expect(urlsRest).not.toContain('/reportes/ticket-promedio');
+  });
+
+  test('CA-5: cambiarRol invoca Mutation.cambiarRol con variables y muestra FORBIDDEN en #usuarios-feedback recargando usuarios', async () => {
+    let bloquearPropio = true;
+    const env = crearEntornoAdmin({
+      ejecutarImpl: async (op, variables) => {
+        if (op.operationName === 'Yo') {
+          return { yo: { id: '2', usuario: 'valentina', rol: 'ADMIN', nombre: 'Valentina' } };
+        }
+        if (op.operationName === 'DatosPanelAdmin' || op.operationName === 'Usuarios') {
+          return {
+            usuarios: [
+              { id: '2', usuario: 'valentina', rol: 'ADMIN', nombre: 'Valentina' },
+              { id: '3', usuario: 'barista', rol: 'BARISTA', nombre: 'Sofía' },
+            ],
+            reportePorOrigen: [],
+          };
+        }
+        if (op.operationName === 'CambiarRol') {
+          if (bloquearPropio && variables?.usuarioId === '2') {
+            const err = new Error('No podés cambiar tu propio rol.') as Error & { code: string };
+            err.code = 'FORBIDDEN';
+            throw err;
+          }
+          return {
+            cambiarRol: {
+              id: String(variables?.usuarioId || ''),
+              usuario: 'barista',
+              rol: String(variables?.rol || ''),
+              nombre: 'Sofía',
+            },
+          };
+        }
+        return {};
+      },
+    });
+    await esperarMicrotareas();
+
+    const tablaUsuarios = env.obtener('tabla-usuarios');
+    const selects = tablaUsuarios.buscarTodos((n) => n.tagName === 'SELECT');
+    expect(selects).toHaveLength(2);
+
+    // Intento de cambiar propio rol → FORBIDDEN
+    selects[0].value = 'CLIENTE';
+    tablaUsuarios.dispatch('change', selects[0]);
+    await esperarMicrotareas();
+
+    expect(env.ejecutarMock).toHaveBeenCalledWith(
+      expect.objectContaining({ operationName: 'CambiarRol' }),
+      { usuarioId: '2', rol: 'CLIENTE' },
+    );
+    expect(env.obtener('usuarios-feedback').textContent).toContain(
+      'No podés cambiar tu propio rol.',
+    );
+    expect(env.ejecutarMock).toHaveBeenCalledWith(
+      expect.objectContaining({ operationName: 'Usuarios' }),
+    );
+
+    // Cambio válido de otro usuario
+    bloquearPropio = false;
+    const selectsActualizados = tablaUsuarios.buscarTodos((n) => n.tagName === 'SELECT');
+    selectsActualizados[1].value = 'MOZO';
+    tablaUsuarios.dispatch('change', selectsActualizados[1]);
+    await esperarMicrotareas();
+
+    expect(env.ejecutarMock).toHaveBeenCalledWith(
+      expect.objectContaining({ operationName: 'CambiarRol' }),
+      { usuarioId: '3', rol: 'MOZO' },
+    );
+    expect(env.obtener('usuarios-feedback').className).toContain('is-ok');
+  });
+
+  test('CA-5: reportePorOrigen envía fechas desde/hasta (o null si vacías) y muestra errores en #reporte-feedback', async () => {
+    let fallarRango = false;
+    const env = crearEntornoAdmin({
+      ejecutarImpl: async (op) => {
+        if (op.operationName === 'Yo') {
+          return { yo: { id: '2', usuario: 'valentina', rol: 'ADMIN', nombre: 'Valentina' } };
+        }
+        if (op.operationName === 'DatosPanelAdmin') {
+          return { usuarios: [], reportePorOrigen: [] };
+        }
+        if (op.operationName === 'ReportePorOrigen') {
+          if (fallarRango) {
+            const err = new Error(
+              "La fecha 'desde' no puede ser posterior a 'hasta'.",
+            ) as Error & { code: string };
+            err.code = 'BAD_USER_INPUT';
+            throw err;
+          }
+          return {
+            reportePorOrigen: [{ origen: 'Etiopía', unidades: 3, facturado: 15600 }],
+          };
+        }
+        return {};
+      },
+    });
+    await esperarMicrotareas();
+
+    env.obtener('reporte-desde').value = '2026-12-01';
+    env.obtener('reporte-hasta').value = '2026-12-14';
+    env.obtener('btn-reporte-origen').dispatch('click');
+    await esperarMicrotareas();
+
+    expect(env.ejecutarMock).toHaveBeenCalledWith(
+      expect.objectContaining({ operationName: 'ReportePorOrigen' }),
+      { desde: '2026-12-01', hasta: '2026-12-14' },
+    );
+    expect(env.obtener('tabla-ventas').textContent).toContain('Etiopía');
+
+    // Vacío envía null
+    env.obtener('reporte-desde').value = '';
+    env.obtener('reporte-hasta').value = '';
+    env.obtener('btn-reporte-origen').dispatch('click');
+    await esperarMicrotareas();
+
+    expect(env.ejecutarMock).toHaveBeenCalledWith(
+      expect.objectContaining({ operationName: 'ReportePorOrigen' }),
+      { desde: null, hasta: null },
+    );
+
+    // Error de validación
+    fallarRango = true;
+    env.obtener('reporte-desde').value = '2026-12-20';
+    env.obtener('reporte-hasta').value = '2026-12-01';
+    env.obtener('btn-reporte-origen').dispatch('click');
+    await esperarMicrotareas();
+
+    expect(env.obtener('reporte-feedback').textContent).toContain(
+      "La fecha 'desde' no puede ser posterior a 'hasta'.",
+    );
+    expect(env.obtener('tabla-ventas').textContent).toBe('');
+  });
+
+  test('CA-5: probarConexion invoca Mutation.probarConexion y salud invoca Query.salud sin REST obsoleto', async () => {
+    const env = crearEntornoAdmin({
+      ejecutarImpl: async (op, variables) => {
+        if (op.operationName === 'Yo') {
+          return { yo: { id: '2', usuario: 'valentina', rol: 'ADMIN', nombre: 'Valentina' } };
+        }
+        if (op.operationName === 'DatosPanelAdmin') {
+          return { usuarios: [], reportePorOrigen: [] };
+        }
+        if (op.operationName === 'ProbarConexion') {
+          if (variables?.host === '127.0.0.1') return { probarConexion: true };
+          const err = new Error('Host no permitido.') as Error & { code: string };
+          err.code = 'BAD_USER_INPUT';
+          throw err;
+        }
+        if (op.operationName === 'Salud') {
+          return { salud: 'ok' };
+        }
+        return {};
+      },
+    });
+    await esperarMicrotareas();
+
+    env.obtener('conexion-host').value = '127.0.0.1';
+    env.obtener('form-conexion').dispatch('submit');
+    await esperarMicrotareas();
+
+    expect(env.ejecutarMock).toHaveBeenCalledWith(
+      expect.objectContaining({ operationName: 'ProbarConexion' }),
+      { host: '127.0.0.1' },
+    );
+    expect(env.obtener('salida-conexion').textContent).toContain('Conexión exitosa');
+
+    env.obtener('conexion-host').value = '127.0.0.1; whoami';
+    env.obtener('form-conexion').dispatch('submit');
+    await esperarMicrotareas();
+    expect(env.obtener('salida-conexion').textContent).toContain('Host no permitido.');
+
+    env.obtener('btn-salud-graphql').dispatch('click');
+    await esperarMicrotareas();
+    expect(env.ejecutarMock).toHaveBeenCalledWith(
+      expect.objectContaining({ operationName: 'Salud' }),
+    );
+    expect(env.obtener('salida-salud').textContent).toContain('ok');
+
+    const urlsRest = env.apiRestMock.mock.calls.map(([u]) => u);
+    expect(urlsRest).not.toContain('/admin/probar-conexion');
+    expect(urlsRest).not.toContain('/_diagnostico');
+  });
+
+  test('CA-5: subirArchivo envía POST /api/admin/imagenes con token CSRF y nunca /api/admin/subir-archivo', async () => {
+    const env = crearEntornoAdmin({
+      ejecutarImpl: async (op) => {
+        if (op.operationName === 'Yo') {
+          return { yo: { id: '2', usuario: 'valentina', rol: 'ADMIN', nombre: 'Valentina' } };
+        }
+        if (op.operationName === 'DatosPanelAdmin') {
+          return { usuarios: [], reportePorOrigen: [] };
+        }
+        return {};
+      },
+      apiRestImpl: async (url) => {
+        if (url === '/admin/imagenes') {
+          return { ok: true, status: 200, data: { url: '/uploads/uuid-seguro.png', bytes: 68 } };
+        }
+        return { ok: true, status: 200, data: { pedidos: [], productos: [] } };
+      },
+    });
+    await esperarMicrotareas();
+
+    env.obtener('archivo-subida').files = [{ name: 'logo.png', contentBase64: 'iVBORw0KGgo=' }];
+    env.obtener('form-upload').dispatch('submit');
+    await esperarMicrotareas();
+
+    const llamadasImagenes = env.apiRestMock.mock.calls.filter(([u]) => u === '/admin/imagenes');
+    expect(llamadasImagenes).toHaveLength(1);
+    expect(llamadasImagenes[0][1]?.method).toBe('POST');
+    const cuerpoEnviado = JSON.parse(String(llamadasImagenes[0][1]?.body || '{}')) as Record<
+      string,
+      unknown
+    >;
+    expect(cuerpoEnviado).toEqual({ nombre: 'logo.png', contenidoBase64: 'iVBORw0KGgo=' });
+    expect(env.obtener('upload-feedback').textContent).toContain('/uploads/uuid-seguro.png');
+
+    const urlsRest = env.apiRestMock.mock.calls.map(([u]) => u);
+    expect(urlsRest).not.toContain('/admin/subir-archivo');
+  });
+
+  test('CA-6: cero innerHTML/outerHTML/insertAdjacentHTML, sin exec(, sin endpoints migrados y payloads XSS literales', async () => {
+    const codigoGraphql = fs.readFileSync(RUTA_GRAPHQL_JS, 'utf8');
+    const codigoAdmin = fs.readFileSync(RUTA_ADMIN_JS, 'utf8');
+
+    for (const [nombre, codigo] of [
+      ['graphql.js', codigoGraphql],
+      ['admin.js', codigoAdmin],
+    ] as const) {
+      expect(codigo, `${nombre} no debe usar innerHTML`).not.toMatch(/\binnerHTML\b/);
+      expect(codigo, `${nombre} no debe usar outerHTML`).not.toMatch(/\bouterHTML\b/);
+      expect(codigo, `${nombre} no debe usar insertAdjacentHTML`).not.toMatch(
+        /\binsertAdjacentHTML\b/,
+      );
+      expect(codigo, `${nombre} no debe llamar exec(`).not.toMatch(/\bexec\s*\(/);
+    }
+
+    for (const rutaObsoleta of [
+      '/auth/login',
+      '/auth/logout',
+      '/auth/yo',
+      '/admin/usuarios',
+      '/admin/probar-conexion',
+      '/admin/subir-archivo',
+      '/_diagnostico',
+      '/reportes/ventas-por-variedad',
+    ]) {
+      expect(codigoAdmin, `admin.js no debe llamar a ${rutaObsoleta}`).not.toContain(rutaObsoleta);
+    }
+
+    const payloadImg = '<img src=x onerror=alert(1)>';
+    const payloadScript = '<script>alert(1)</script>';
+    const env = crearEntornoAdmin({
+      ejecutarImpl: async (op) => {
+        if (op.operationName === 'Yo') {
+          return { yo: { id: '2', usuario: 'valentina', rol: 'ADMIN', nombre: payloadImg } };
+        }
+        if (op.operationName === 'DatosPanelAdmin') {
+          return {
+            usuarios: [{ id: '2', usuario: 'valentina', rol: 'ADMIN', nombre: payloadImg }],
+            reportePorOrigen: [{ origen: payloadScript, unidades: 1, facturado: 2500 }],
+          };
+        }
+        return {};
+      },
+      apiRestImpl: async () => ({
+        ok: true,
+        status: 200,
+        data: {
+          pedidos: [
+            {
+              id: 1,
+              mesa: '1',
+              cliente: payloadScript,
+              estado: 'abierto',
+              total: 2500,
+              creado_en: '2026-12-14T10:00:00Z',
+            },
+          ],
+          productos: [
+            { id: 1, nombre: payloadImg, tipo: 'espresso', variedad: 'Brasil', precio: 3900 },
+          ],
+        },
+      }),
+    });
+    await esperarMicrotareas();
+
+    expect(env.registroInsertHtml).toEqual([]);
+    expect(env.obtener('admin-user').textContent).toContain(payloadImg);
+    expect(env.obtener('tabla-usuarios').textContent).toContain(payloadImg);
+    expect(env.obtener('tabla-ventas').textContent).toContain(payloadScript);
+
+    const nodosPeligrosos = [
+      ...env.obtener('admin-user').buscarTodos((n) => n.tagName === 'IMG' || n.tagName === 'SCRIPT'),
+      ...env
+        .obtener('tabla-usuarios')
+        .buscarTodos((n) => n.tagName === 'IMG' || n.tagName === 'SCRIPT'),
+      ...env
+        .obtener('tabla-ventas')
+        .buscarTodos((n) => n.tagName === 'IMG' || n.tagName === 'SCRIPT'),
+    ];
+    expect(nodosPeligrosos).toEqual([]);
   });
 });
