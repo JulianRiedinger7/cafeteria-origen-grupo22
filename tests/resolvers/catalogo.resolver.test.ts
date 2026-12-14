@@ -158,4 +158,108 @@ describe('Resolvers · Catálogo y filtros (productos, producto, variedades)', (
       }
     });
   });
+
+  describe('CA-3: Query.productos filtrado por variedad, búsqueda q y combinación', () => {
+    const QUERY_PRODUCTOS_FILTROS = `
+      query CatalogoFiltrado($tipo: TipoProducto, $variedad: String, $q: String) {
+        productos(tipo: $tipo, variedad: $variedad, q: $q) {
+          id
+          nombre
+          tipo
+          variedad
+          descripcion
+          precio
+          activo
+        }
+      }
+    `;
+
+    test('CA-3: filtra por variedad exacta, búsqueda q case-insensitive, combinación de filtros y payload SQLi seguro', async () => {
+      const server = crearServidorApollo();
+
+      // 1. Filtro por variedad exacta ("Colombia" -> 3 espressos + 3 filtrados = 6)
+      const respVariedad = await server.executeOperation<{ productos: ProductoGraphqlPrueba[] }>(
+        {
+          operationName: 'CatalogoFiltrado',
+          query: QUERY_PRODUCTOS_FILTROS,
+          variables: { variedad: 'Colombia' },
+        },
+        { contextValue: contextoAnonimo() },
+      );
+      expect(respVariedad.body.kind).toBe('single');
+      if (respVariedad.body.kind === 'single') {
+        expect(respVariedad.body.singleResult.errors).toBeUndefined();
+        const productos = respVariedad.body.singleResult.data?.productos ?? [];
+        expect(productos).toHaveLength(6);
+        expect(productos.every((p) => p.variedad === 'Colombia')).toBe(true);
+      }
+
+      // 2. Filtro por búsqueda q case-insensitive en nombre y descripción
+      const respBusquedaDesc = await server.executeOperation<{ productos: ProductoGraphqlPrueba[] }>(
+        {
+          operationName: 'CatalogoFiltrado',
+          query: QUERY_PRODUCTOS_FILTROS,
+          variables: { q: 'AvElLaNa' },
+        },
+        { contextValue: contextoAnonimo() },
+      );
+      expect(respBusquedaDesc.body.kind).toBe('single');
+      if (respBusquedaDesc.body.kind === 'single') {
+        expect(respBusquedaDesc.body.singleResult.errors).toBeUndefined();
+        const productos = respBusquedaDesc.body.singleResult.data?.productos ?? [];
+        expect(productos).toHaveLength(6);
+        expect(productos.every((p) => p.variedad === 'Brasil')).toBe(true);
+      }
+
+      const respBusquedaNombre = await server.executeOperation<{ productos: ProductoGraphqlPrueba[] }>(
+        {
+          operationName: 'CatalogoFiltrado',
+          query: QUERY_PRODUCTOS_FILTROS,
+          variables: { q: 'TORTA' },
+        },
+        { contextValue: contextoAnonimo() },
+      );
+      expect(respBusquedaNombre.body.kind).toBe('single');
+      if (respBusquedaNombre.body.kind === 'single') {
+        expect(respBusquedaNombre.body.singleResult.errors).toBeUndefined();
+        const productos = respBusquedaNombre.body.singleResult.data?.productos ?? [];
+        expect(productos).toHaveLength(1);
+        expect(productos[0].nombre).toBe('Porción de torta selva negra');
+      }
+
+      // 3. Combinación de tipo + variedad + q
+      const respCombinado = await server.executeOperation<{ productos: ProductoGraphqlPrueba[] }>(
+        {
+          operationName: 'CatalogoFiltrado',
+          query: QUERY_PRODUCTOS_FILTROS,
+          variables: { tipo: 'FILTRADO', variedad: 'Brasil', q: 'avellana' },
+        },
+        { contextValue: contextoAnonimo() },
+      );
+      expect(respCombinado.body.kind).toBe('single');
+      if (respCombinado.body.kind === 'single') {
+        expect(respCombinado.body.singleResult.errors).toBeUndefined();
+        const productos = respCombinado.body.singleResult.data?.productos ?? [];
+        expect(productos).toHaveLength(3);
+        expect(productos.every((p) => p.tipo === 'FILTRADO' && p.variedad === 'Brasil')).toBe(true);
+      }
+
+      // 4. Payload de inyección SQL tratado como texto literal (sin errores ni filtración)
+      for (const vars of [{ q: "' OR '1'='1" }, { variedad: "' OR '1'='1" }]) {
+        const respSqli = await server.executeOperation<{ productos: ProductoGraphqlPrueba[] }>(
+          {
+            operationName: 'CatalogoFiltrado',
+            query: QUERY_PRODUCTOS_FILTROS,
+            variables: vars,
+          },
+          { contextValue: contextoAnonimo() },
+        );
+        expect(respSqli.body.kind).toBe('single');
+        if (respSqli.body.kind === 'single') {
+          expect(respSqli.body.singleResult.errors).toBeUndefined();
+          expect(respSqli.body.singleResult.data?.productos).toEqual([]);
+        }
+      }
+    });
+  });
 });
