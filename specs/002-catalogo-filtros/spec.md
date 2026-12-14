@@ -3,7 +3,7 @@
 - **Rama:** `Feat/Catalogos-filtros-ML` (convención sugerida: `feat/002-catalogo-filtros`)
 - **Responsable:** Integrante 2
 - **Revisor:** Integrante 1
-- **Estado:** Borrador
+- **Estado:** Implementado
 
 ## 1. Resumen y objetivo
 
