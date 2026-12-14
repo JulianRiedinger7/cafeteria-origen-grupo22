@@ -38,8 +38,18 @@ const esquemaFiltroReporte = z.object({
 
 const esquemaFiltrosCatalogo = z.object({
   tipo: z.enum(TipoProductoGraphql).nullish(),
-  variedad: z.string().trim().nullish(),
-  q: z.string().trim().nullish(),
+  variedad: z
+    .string()
+    .trim()
+    .min(1, 'El filtro de variedad no puede estar vacío.')
+    .max(60, 'El filtro de variedad no puede superar los 60 caracteres.')
+    .nullish(),
+  q: z
+    .string()
+    .trim()
+    .min(1, 'El término de búsqueda no puede estar vacío.')
+    .max(100, 'El término de búsqueda no puede superar los 100 caracteres.')
+    .nullish(),
 });
 
 const esquemaIdProducto = z.object({
