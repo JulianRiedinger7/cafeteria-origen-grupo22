@@ -11,7 +11,12 @@ import {
   tipoProductoGraphqlADb,
 } from '../mappers/producto.mapper';
 import { mapearUsuarioGraphql } from '../mappers/usuario.mapper';
-import { errorEntradaInvalida, exigirRol, validarConZod } from '../seguridad';
+import {
+  errorEntradaInvalida,
+  errorNoEncontrado,
+  exigirRol,
+  validarConZod,
+} from '../seguridad';
 
 const REGEX_FECHA_SOLA = /^\d{4}-\d{2}-\d{2}$/;
 const REGEX_ISO_VALIDO =
@@ -37,6 +42,13 @@ const esquemaFiltrosCatalogo = z.object({
   q: z.string().trim().nullish(),
 });
 
+const esquemaIdProducto = z.object({
+  id: z.coerce
+    .number({ error: 'El id del producto debe ser un número entero positivo.' })
+    .int('El id del producto debe ser un número entero positivo.')
+    .positive('El id del producto debe ser un número entero positivo.'),
+});
+
 export const queryResolvers: Pick<Resolvers, 'Query'> = {
   Query: {
     salud: () => 'ok',
@@ -49,6 +61,15 @@ export const queryResolvers: Pick<Resolvers, 'Query'> = {
         q: entrada.q ?? undefined,
       });
       return lista.map(mapearProductoGraphql);
+    },
+
+    producto: async (_parent, args) => {
+      const { id } = validarConZod(esquemaIdProducto, args);
+      const producto = await catalogo.obtener(id);
+      if (!producto || !producto.activo) {
+        throw errorNoEncontrado('Producto no encontrado.');
+      }
+      return mapearProductoGraphql(producto);
     },
 
     yo: (_parent, _args, contexto) => {
