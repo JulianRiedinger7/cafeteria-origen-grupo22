@@ -7,6 +7,23 @@
   var usuario = null;
   var productosCache = {};
   var api = window.OrigenCsrf.api;
+  var gql = window.OrigenGraphQL.ejecutar;
+
+  var OP_YO = {
+    operationName: 'Yo',
+    query: 'query Yo { yo { id usuario rol nombre } }',
+  };
+
+  var OP_LOGIN = {
+    operationName: 'Login',
+    query:
+      'mutation Login($usuario: String!, $contrasena: String!) { login(usuario: $usuario, contrasena: $contrasena) { id usuario rol nombre } }',
+  };
+
+  var OP_LOGOUT = {
+    operationName: 'Logout',
+    query: 'mutation Logout { logout }',
+  };
 
   function $(sel) {
     return document.querySelector(sel);
@@ -66,55 +83,101 @@
     el.textContent = mensaje;
   }
 
+  function crearNodo(tag, clase, texto) {
+    var el = document.createElement(tag);
+    if (clase) el.className = clase;
+    if (texto != null) el.textContent = String(texto);
+    return el;
+  }
+
+  function renderUsuarioCabecera(conBotonSalir) {
+    var cont = $('#admin-user');
+    if (!cont) return;
+    if (!usuario) {
+      cont.textContent = '';
+      return;
+    }
+
+    var nombreVisible = usuario.nombre || usuario.usuario || '';
+    var nodos = [
+      document.createTextNode('Sesión de '),
+      crearNodo('strong', null, nombreVisible),
+      document.createTextNode(' · rol: '),
+      crearNodo('strong', null, usuario.rol),
+    ];
+
+    if (conBotonSalir) {
+      var btnSalir = crearNodo('button', 'btn btn-ghost', 'Cerrar sesión');
+      btnSalir.type = 'button';
+      btnSalir.addEventListener('click', cerrarSesion);
+      nodos.push(document.createTextNode(' '));
+      nodos.push(btnSalir);
+    }
+
+    cont.replaceChildren.apply(cont, nodos);
+  }
+
+  function aplicarEstadoSesion() {
+    var caja = $('#login-feedback');
+    if (!usuario) {
+      $('#vista-login').hidden = false;
+      $('#vista-panel').hidden = true;
+      renderUsuarioCabecera(false);
+      return;
+    }
+
+    if (usuario.rol !== 'ADMIN') {
+      $('#vista-login').hidden = false;
+      $('#vista-panel').hidden = true;
+      renderUsuarioCabecera(true);
+      feedback(caja, 'Acceso restringido: el panel requiere rol ADMIN.', false);
+      return;
+    }
+
+    $('#vista-login').hidden = true;
+    $('#vista-panel').hidden = false;
+    renderUsuarioCabecera(false);
+    $('#panel-bienvenida').textContent = 'Hola, ' + (usuario.nombre || usuario.usuario);
+    cargarTodo();
+  }
+
   /* ------------------------------------------------------------------ login */
   function iniciarSesion(evento) {
     evento.preventDefault();
     var caja = $('#login-feedback');
     caja.className = 'form-feedback';
+    caja.textContent = '';
 
-    postJSON('/auth/login', {
-      username: $('#login-usuario').value,
-      password: $('#login-password').value,
-    }).then(function (resp) {
-      if (!resp.ok) {
-        // FALLA (XSS reflejado): el mensaje del servidor (que incluye el
-        // usuario enviado) se pinta con innerHTML.
+    gql(OP_LOGIN, {
+      usuario: $('#login-usuario').value,
+      contrasena: $('#login-password').value,
+    })
+      .then(function (data) {
+        usuario = (data && data.login) || null;
+        window.OrigenCsrf.invalidarToken();
+        aplicarEstadoSesion();
+      })
+      .catch(function (err) {
         feedback(
           caja,
-          'No pudimos iniciar sesión: ' + (resp.data.error || 'error desconocido'),
+          'No pudimos iniciar sesión: ' + ((err && err.message) || 'error desconocido'),
           false,
         );
-        return;
-      }
-      usuario = resp.data.usuario;
-      window.OrigenCsrf.invalidarToken();
-      mostrarPanel();
-    });
+      });
   }
 
   function cerrarSesion() {
-    postJSON('/auth/logout', {}).then(function () {
-      usuario = null;
-      window.OrigenCsrf.invalidarToken();
-      window.OrigenCsrf.obtenerToken(true);
-      $('#vista-login').hidden = false;
-      $('#vista-panel').hidden = true;
-      $('#admin-user').textContent = '';
-    });
-  }
-
-  function mostrarPanel() {
-    window.OrigenCsrf.obtenerToken(false);
-    $('#vista-login').hidden = true;
-    $('#vista-panel').hidden = false;
-    setHtml($('#admin-user'),
-      'Sesión de <strong>' +
-      raw(usuario.nombre) +
-      '</strong> · rol: <strong>' +
-      raw(usuario.rol) +
-      '</strong>');
-    $('#panel-bienvenida').textContent = 'Hola, ' + usuario.nombre;
-    cargarTodo();
+    gql(OP_LOGOUT)
+      .catch(function () {
+        /* limpiar estado local aunque falle el cierre remoto */
+      })
+      .then(function () {
+        usuario = null;
+        window.OrigenCsrf.invalidarToken();
+        $('#login-feedback').textContent = '';
+        $('#login-feedback').className = 'form-feedback';
+        aplicarEstadoSesion();
+      });
   }
 
   function cargarTodo() {
@@ -565,18 +628,23 @@
     $('#btn-limpiar-producto').addEventListener('click', limpiarFormularioProducto);
     $('#form-upload').addEventListener('submit', subirArchivo);
     $('#form-password').addEventListener('submit', cambiarPassword);
-    $('#btn-reporte-variedad').addEventListener('click', consultarVentas);
+    var btnReporteVariedad = $('#btn-reporte-variedad');
+    if (btnReporteVariedad) btnReporteVariedad.addEventListener('click', consultarVentas);
     $('#tabla-usuarios').addEventListener('change', cambiarRol);
     $('#form-conexion').addEventListener('submit', probarConexion);
-    $('#btn-diagnostico').addEventListener('click', verDiagnostico);
+    var btnDiagnostico = $('#btn-diagnostico');
+    if (btnDiagnostico) btnDiagnostico.addEventListener('click', verDiagnostico);
 
     // ¿Ya hay sesión?
-    api('/auth/yo').then(function (resp) {
-      if (resp.ok) {
-        usuario = resp.data.usuario;
-        mostrarPanel();
-      }
-    });
+    gql(OP_YO)
+      .then(function (data) {
+        usuario = (data && data.yo) || null;
+        aplicarEstadoSesion();
+      })
+      .catch(function () {
+        usuario = null;
+        aplicarEstadoSesion();
+      });
   }
 
   if (document.readyState === 'loading') {
