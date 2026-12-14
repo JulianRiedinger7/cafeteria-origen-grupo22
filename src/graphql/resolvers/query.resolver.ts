@@ -1,9 +1,22 @@
 import { z } from 'zod';
+import * as catalogo from '../../services/catalogo.service';
 import * as reportes from '../../services/reportes.service';
 import * as usuarios from '../../services/usuarios.service';
-import type { Resolvers } from '../generados/resolvers-types';
+import {
+  TipoProducto as TipoProductoGraphql,
+  type Resolvers,
+} from '../generados/resolvers-types';
+import {
+  mapearProductoGraphql,
+  tipoProductoGraphqlADb,
+} from '../mappers/producto.mapper';
 import { mapearUsuarioGraphql } from '../mappers/usuario.mapper';
-import { errorEntradaInvalida, exigirRol, validarConZod } from '../seguridad';
+import {
+  errorEntradaInvalida,
+  errorNoEncontrado,
+  exigirRol,
+  validarConZod,
+} from '../seguridad';
 
 const REGEX_FECHA_SOLA = /^\d{4}-\d{2}-\d{2}$/;
 const REGEX_ISO_VALIDO =
@@ -23,9 +36,55 @@ const esquemaFiltroReporte = z.object({
   hasta: esquemaFechaIsoOpcional,
 });
 
+const esquemaFiltrosCatalogo = z.object({
+  tipo: z.enum(TipoProductoGraphql).nullish(),
+  variedad: z
+    .string()
+    .trim()
+    .min(1, 'El filtro de variedad no puede estar vacío.')
+    .max(60, 'El filtro de variedad no puede superar los 60 caracteres.')
+    .nullish(),
+  q: z
+    .string()
+    .trim()
+    .min(1, 'El término de búsqueda no puede estar vacío.')
+    .max(100, 'El término de búsqueda no puede superar los 100 caracteres.')
+    .nullish(),
+});
+
+const esquemaIdProducto = z.object({
+  id: z.coerce
+    .number({ error: 'El id del producto debe ser un número entero positivo.' })
+    .int('El id del producto debe ser un número entero positivo.')
+    .positive('El id del producto debe ser un número entero positivo.'),
+});
+
 export const queryResolvers: Pick<Resolvers, 'Query'> = {
   Query: {
     salud: () => 'ok',
+
+    productos: async (_parent, args) => {
+      const entrada = validarConZod(esquemaFiltrosCatalogo, args);
+      const lista = await catalogo.listar({
+        tipo: entrada.tipo ? tipoProductoGraphqlADb(entrada.tipo) : undefined,
+        variedad: entrada.variedad ?? undefined,
+        q: entrada.q ?? undefined,
+      });
+      return lista.map(mapearProductoGraphql);
+    },
+
+    producto: async (_parent, args) => {
+      const { id } = validarConZod(esquemaIdProducto, args);
+      const producto = await catalogo.obtener(id);
+      if (!producto || !producto.activo) {
+        throw errorNoEncontrado('Producto no encontrado.');
+      }
+      return mapearProductoGraphql(producto);
+    },
+
+    variedades: async () => {
+      return catalogo.variedades();
+    },
 
     yo: (_parent, _args, contexto) => {
       if (!contexto.usuario) return null;
