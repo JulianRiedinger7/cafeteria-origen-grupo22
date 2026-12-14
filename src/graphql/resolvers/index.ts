@@ -1,0 +1,12 @@
+import type { Resolvers } from '../generados/resolvers-types';
+import { queryResolvers } from './query.resolver';
+import { mutationResolvers } from './mutation.resolver';
+
+/**
+ * Mapa raíz de resolvers tipado con GraphQL Code Generator.
+ * Cada tipo del esquema vive en su propio archivo dentro de `src/graphql/resolvers/`.
+ */
+export const resolvers: Resolvers = {
+  ...queryResolvers,
+  ...mutationResolvers,
+};

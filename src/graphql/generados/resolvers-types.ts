@@ -1,0 +1,213 @@
+import type { GraphQLResolveInfo } from 'graphql';
+import type { ContextoGraphQL } from '../contexto';
+export type Maybe<T> = T | null | undefined;
+export type InputMaybe<T> = T | null | undefined;
+export type RequireFields<T, K extends keyof T> = Omit<T, K> & { [P in K]-?: NonNullable<T[P]> };
+/** All built-in and custom scalars, mapped to their actual values */
+export type Scalars = {
+  ID: { input: string; output: string; }
+  String: { input: string; output: string; }
+  Boolean: { input: boolean; output: boolean; }
+  Int: { input: number; output: number; }
+  Float: { input: number; output: number; }
+};
+
+export type Mutation = {
+  __typename?: 'Mutation';
+  /** Cambia el rol de otro usuario (solo ADMIN; no permite auto-modificarse). */
+  cambiarRol: Usuario;
+  /** Inicia sesión, crea la sesión en servidor y envía la cookie sid. */
+  login: Usuario;
+  /** Invalida la sesión en el servidor y limpia la cookie sid. */
+  logout: Scalars['Boolean']['output'];
+  /** Verifica conectividad contra un host de la lista blanca sin shell (solo ADMIN). */
+  probarConexion: Scalars['Boolean']['output'];
+};
+
+
+export type MutationCambiarRolArgs = {
+  rol: Rol;
+  usuarioId: Scalars['ID']['input'];
+};
+
+
+export type MutationLoginArgs = {
+  contrasena: Scalars['String']['input'];
+  usuario: Scalars['String']['input'];
+};
+
+
+export type MutationProbarConexionArgs = {
+  host: Scalars['String']['input'];
+};
+
+export type Query = {
+  __typename?: 'Query';
+  /** Agrupa unidades vendidas y facturación por origen de café (solo ADMIN). */
+  reportePorOrigen: Array<ReporteOrigen>;
+  /** Verifica que el endpoint GraphQL esté operativo. */
+  salud: Scalars['String']['output'];
+  /** Lista todos los usuarios del sistema (solo ADMIN). */
+  usuarios: Array<Usuario>;
+  /** Devuelve el usuario autenticado de la sesión actual o null si es anónimo. */
+  yo?: Maybe<Usuario>;
+};
+
+
+export type QueryReportePorOrigenArgs = {
+  desde?: InputMaybe<Scalars['String']['input']>;
+  hasta?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type ReporteOrigen = {
+  __typename?: 'ReporteOrigen';
+  facturado: Scalars['Int']['output'];
+  origen: Scalars['String']['output'];
+  unidades: Scalars['Int']['output'];
+};
+
+export enum Rol {
+  Admin = 'ADMIN',
+  Barista = 'BARISTA',
+  Cliente = 'CLIENTE',
+  Mozo = 'MOZO'
+}
+
+export type Usuario = {
+  __typename?: 'Usuario';
+  id: Scalars['ID']['output'];
+  nombre?: Maybe<Scalars['String']['output']>;
+  rol: Rol;
+  usuario: Scalars['String']['output'];
+};
+
+
+
+export type ResolverTypeWrapper<T> = Promise<T> | T;
+
+
+export type ResolverWithResolve<TResult, TParent, TContext, TArgs> = {
+  resolve: ResolverFn<TResult, TParent, TContext, TArgs>;
+};
+export type Resolver<TResult, TParent = Record<PropertyKey, never>, TContext = Record<PropertyKey, never>, TArgs = Record<PropertyKey, never>> = ResolverFn<TResult, TParent, TContext, TArgs> | ResolverWithResolve<TResult, TParent, TContext, TArgs>;
+
+export type ResolverFn<TResult, TParent, TContext, TArgs> = (
+  parent: TParent,
+  args: TArgs,
+  context: TContext,
+  info: GraphQLResolveInfo
+) => Promise<TResult> | TResult;
+
+export type SubscriptionSubscribeFn<TResult, TParent, TContext, TArgs> = (
+  parent: TParent,
+  args: TArgs,
+  context: TContext,
+  info: GraphQLResolveInfo
+) => AsyncIterable<TResult> | Promise<AsyncIterable<TResult>>;
+
+export type SubscriptionResolveFn<TResult, TParent, TContext, TArgs> = (
+  parent: TParent,
+  args: TArgs,
+  context: TContext,
+  info: GraphQLResolveInfo
+) => TResult | Promise<TResult>;
+
+export interface SubscriptionSubscriberObject<TResult, TKey extends string, TParent, TContext, TArgs> {
+  subscribe: SubscriptionSubscribeFn<{ [key in TKey]: TResult }, TParent, TContext, TArgs>;
+  resolve?: SubscriptionResolveFn<TResult, { [key in TKey]: TResult }, TContext, TArgs>;
+}
+
+export interface SubscriptionResolverObject<TResult, TParent, TContext, TArgs> {
+  subscribe: SubscriptionSubscribeFn<any, TParent, TContext, TArgs>;
+  resolve: SubscriptionResolveFn<TResult, any, TContext, TArgs>;
+}
+
+export type SubscriptionObject<TResult, TKey extends string, TParent, TContext, TArgs> =
+  | SubscriptionSubscriberObject<TResult, TKey, TParent, TContext, TArgs>
+  | SubscriptionResolverObject<TResult, TParent, TContext, TArgs>;
+
+export type SubscriptionResolver<TResult, TKey extends string, TParent = Record<PropertyKey, never>, TContext = Record<PropertyKey, never>, TArgs = Record<PropertyKey, never>> =
+  | ((...args: any[]) => SubscriptionObject<TResult, TKey, TParent, TContext, TArgs>)
+  | SubscriptionObject<TResult, TKey, TParent, TContext, TArgs>;
+
+export type TypeResolveFn<TTypes, TParent = Record<PropertyKey, never>, TContext = Record<PropertyKey, never>> = (
+  parent: TParent,
+  context: TContext,
+  info: GraphQLResolveInfo
+) => Maybe<TTypes> | Promise<Maybe<TTypes>>;
+
+export type IsTypeOfResolverFn<T = Record<PropertyKey, never>, TContext = Record<PropertyKey, never>> = (obj: T, context: TContext, info: GraphQLResolveInfo) => boolean | Promise<boolean>;
+
+export type NextResolverFn<T> = () => Promise<T>;
+
+export type DirectiveResolverFn<TResult = Record<PropertyKey, never>, TParent = Record<PropertyKey, never>, TContext = Record<PropertyKey, never>, TArgs = Record<PropertyKey, never>> = (
+  next: NextResolverFn<TResult>,
+  parent: TParent,
+  args: TArgs,
+  context: TContext,
+  info: GraphQLResolveInfo
+) => TResult | Promise<TResult>;
+
+
+
+
+
+/** Mapping between all available schema types and the resolvers types */
+export type ResolversTypes = {
+  Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
+  ID: ResolverTypeWrapper<Scalars['ID']['output']>;
+  Int: ResolverTypeWrapper<Scalars['Int']['output']>;
+  Mutation: ResolverTypeWrapper<Record<PropertyKey, never>>;
+  Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
+  ReporteOrigen: ResolverTypeWrapper<ReporteOrigen>;
+  Rol: Rol;
+  String: ResolverTypeWrapper<Scalars['String']['output']>;
+  Usuario: ResolverTypeWrapper<Usuario>;
+};
+
+/** Mapping between all available schema types and the resolvers parents */
+export type ResolversParentTypes = {
+  Boolean: Scalars['Boolean']['output'];
+  ID: Scalars['ID']['output'];
+  Int: Scalars['Int']['output'];
+  Mutation: Record<PropertyKey, never>;
+  Query: Record<PropertyKey, never>;
+  ReporteOrigen: ReporteOrigen;
+  String: Scalars['String']['output'];
+  Usuario: Usuario;
+};
+
+export type MutationResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
+  cambiarRol?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationCambiarRolArgs, 'rol' | 'usuarioId'>>;
+  login?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationLoginArgs, 'contrasena' | 'usuario'>>;
+  logout?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  probarConexion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationProbarConexionArgs, 'host'>>;
+};
+
+export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
+  reportePorOrigen?: Resolver<Array<ResolversTypes['ReporteOrigen']>, ParentType, ContextType, Partial<QueryReportePorOrigenArgs>>;
+  salud?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  usuarios?: Resolver<Array<ResolversTypes['Usuario']>, ParentType, ContextType>;
+  yo?: Resolver<Maybe<ResolversTypes['Usuario']>, ParentType, ContextType>;
+};
+
+export type ReporteOrigenResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['ReporteOrigen'] = ResolversParentTypes['ReporteOrigen']> = {
+  facturado?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  origen?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  unidades?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+};
+
+export type UsuarioResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Usuario'] = ResolversParentTypes['Usuario']> = {
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  nombre?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  rol?: Resolver<ResolversTypes['Rol'], ParentType, ContextType>;
+  usuario?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type Resolvers<ContextType = ContextoGraphQL> = {
+  Mutation?: MutationResolvers<ContextType>;
+  Query?: QueryResolvers<ContextType>;
+  ReporteOrigen?: ReporteOrigenResolvers<ContextType>;
+  Usuario?: UsuarioResolvers<ContextType>;
+};
+

@@ -198,8 +198,7 @@
     var total = 0;
 
     if (estado.carrito.length === 0) {
-      setHtml(cont, '<p class="empty">El carrito est? vac?o.</p>');
-      lista.textContent = '';
+      setHtml(cont, '<p class="empty">El carrito está vacío.</p>');
       lista.textContent = '';
       $('#resumen-total').textContent = money(0);
       return;
@@ -242,7 +241,7 @@
           '</div>'
         );
       })
-      .join('');
+      .join(''));
 
     setHtml(lista, estado.carrito
       .map(function (item) {
@@ -256,7 +255,7 @@
           '</span></li>'
         );
       })
-      .join('');
+      .join(''));
 
     $('#resumen-total').textContent = money(total);
   }
@@ -308,7 +307,7 @@
     return api('/comentarios').then(function (resp) {
       var cont = $('#lista-resenas');
       if (!resp.ok || !resp.data.comentarios || resp.data.comentarios.length === 0) {
-        setHtml(cont, '<p class="empty">Todav?a no hay rese?as. ?S? el primero!</p>');
+        setHtml(cont, '<p class="empty">Todavía no hay reseñas. ¡Sé el primero!</p>');
         return;
       }
       cont.replaceChildren();
