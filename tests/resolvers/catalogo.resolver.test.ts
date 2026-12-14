@@ -454,4 +454,56 @@ describe('Resolvers · Catálogo y filtros (productos, producto, variedades)', (
       }
     });
   });
+
+  describe('CA-6: Query.variedades', () => {
+    const QUERY_VARIEDADES = `
+      query Variedades {
+        variedades
+      }
+    `;
+
+    test('CA-6: devuelve las variedades de productos activos', async () => {
+      const { rows } = await db.query<{ id: number }>(
+        `INSERT INTO productos (nombre, tipo, variedad, tamano, gramos, precio_base, precio_por_gramo, descripcion, activo)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false)
+         RETURNING id`,
+        [
+          'Producto Inactivo Variedad CA6',
+          'espresso',
+          'Zambia',
+          'Pocillo',
+          18,
+          2500,
+          140,
+          'No debe aparecer en variedades',
+        ],
+      );
+      const idInactivo = rows[0].id;
+
+      try {
+        const server = crearServidorApollo();
+        const respuesta = await server.executeOperation<{ variedades: string[] }>(
+          {
+            operationName: 'Variedades',
+            query: QUERY_VARIEDADES,
+          },
+          {
+            contextValue: contextoAnonimo(),
+          },
+        );
+
+        expect(respuesta.body.kind).toBe('single');
+        if (respuesta.body.kind === 'single') {
+          expect(respuesta.body.singleResult.errors).toBeUndefined();
+          expect(respuesta.body.singleResult.data?.variedades).toEqual([
+            'Brasil',
+            'Colombia',
+            'Etiopía',
+          ]);
+        }
+      } finally {
+        await db.query('DELETE FROM productos WHERE id = $1', [idInactivo]);
+      }
+    });
+  });
 });
