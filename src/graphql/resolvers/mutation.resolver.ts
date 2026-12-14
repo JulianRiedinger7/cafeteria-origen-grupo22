@@ -1,11 +1,14 @@
+import type { Request } from 'express';
 import { z } from 'zod';
 import { crearSesion, destruirSesion } from '../../middleware/sesion';
 import * as conexion from '../../services/conexion.service';
+import * as rateLimitLogin from '../../services/rate-limit-login.service';
 import * as usuarios from '../../services/usuarios.service';
 import type { UsuarioSesion } from '../../tipos';
 import type { Resolvers } from '../generados/resolvers-types';
 import { mapearUsuarioGraphql, rolGraphqlADb } from '../mappers/usuario.mapper';
 import {
+  errorDemasiadasPeticiones,
   errorNoAutenticado,
   errorNoEncontrado,
   errorProhibido,
@@ -39,12 +42,24 @@ const esquemaHostPermitido = z
     'Host no permitido.',
   );
 
+function extraerIpCliente(req?: Request): string | undefined {
+  if (!req) return undefined;
+  return req.ip || req.socket?.remoteAddress || undefined;
+}
+
 export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
   Mutation: {
     login: async (_parent, args, contexto) => {
       const entrada = validarConZod(esquemaLogin, args);
+      const ip = extraerIpCliente(contexto.req);
+
+      if (rateLimitLogin.estaBloqueadoLogin({ usuario: entrada.usuario, ip })) {
+        throw errorDemasiadasPeticiones();
+      }
+
       const usuario = await usuarios.autenticar(entrada.usuario, entrada.contrasena);
       if (!usuario) {
+        rateLimitLogin.registrarIntentoFallidoLogin({ usuario: entrada.usuario, ip });
         throw errorNoAutenticado('Usuario o contraseña incorrectos.');
       }
 

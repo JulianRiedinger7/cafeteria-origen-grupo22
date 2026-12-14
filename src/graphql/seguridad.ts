@@ -1,10 +1,12 @@
 import {
   GraphQLError,
+  Kind,
+  type FragmentDefinitionNode,
   type GraphQLFormattedError,
+  type SelectionSetNode,
   type ValidationRule,
 } from 'graphql';
 import { ZodError, type ZodType } from 'zod';
-import config from '../config';
 import type { Rol, UsuarioSesion } from '../tipos';
 import type { ContextoGraphQL } from './contexto';
 
@@ -112,54 +114,221 @@ export function exigirRol(
   return usuario;
 }
 
+export interface OpcionesFormateadorError {
+  produccion?: boolean;
+}
+
+const MENSAJE_CONSULTA_INVALIDA = 'La consulta GraphQL no es válida.';
+const MENSAJE_VARIABLES_INVALIDAS =
+  'Los parámetros enviados en la operación no son válidos.';
+const PATRON_COERCION_VARIABLE =
+  /^Variable "\$[^"]+" (?:got invalid value|of required type)\b/;
+const PATRON_SUGERENCIA_ESQUEMA =
+  /(?:,?\s*did you mean to use\b[^?]*\?|\s*Did you mean\b[^?]*\?|\s*¿Quisiste decir\b[^?]*\?)/i;
+
+/** Remueve sugerencias de esquema ("Did you mean ...?" / "¿Quisiste decir ...?"). */
+export function eliminarSugerenciasEsquema(mensaje: string): string {
+  return mensaje
+    .replace(new RegExp(PATRON_SUGERENCIA_ESQUEMA.source, 'gi'), '')
+    .trim();
+}
+
 /**
- * Formatea los errores de GraphQL antes de responder al cliente:
+ * Crea la función `formatError` para Apollo Server 4:
  *  - Conserva los 5 códigos esperados sin exponer `stacktrace`.
+ *  - En producción oculta sugerencias y detalles del esquema tanto en errores de
+ *    validación/sintaxis GraphQL como en coerción de variables (Falla 31),
+ *    preservando mensajes controlados de nuestras propias reglas (Fallas 25 y 26)
+ *    y de validaciones Zod / dominio.
  *  - Convierte errores no previstos en `INTERNAL_SERVER_ERROR` genérico.
  */
-export function formatearError(
+export function crearFormateadorError(
+  opciones: OpcionesFormateadorError = {},
+): (
   errorFormateado: GraphQLFormattedError,
-  _errorOriginal: unknown,
-): GraphQLFormattedError {
-  const codigo =
-    typeof errorFormateado.extensions?.code === 'string'
-      ? errorFormateado.extensions.code
-      : 'INTERNAL_SERVER_ERROR';
+  errorOriginal: unknown,
+) => GraphQLFormattedError {
+  return (errorFormateado, _errorOriginal) => {
+    const produccion = opciones.produccion ?? esProduccion();
+    const codigo =
+      typeof errorFormateado.extensions?.code === 'string'
+        ? errorFormateado.extensions.code
+        : 'INTERNAL_SERVER_ERROR';
 
-  if (CODIGOS_ESPERADOS.has(codigo)) {
+    if (CODIGOS_ESPERADOS.has(codigo)) {
+      if (
+        produccion &&
+        codigo === 'BAD_USER_INPUT' &&
+        (PATRON_COERCION_VARIABLE.test(errorFormateado.message) ||
+          PATRON_SUGERENCIA_ESQUEMA.test(errorFormateado.message))
+      ) {
+        return {
+          message: MENSAJE_VARIABLES_INVALIDAS,
+          ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+          extensions: { code: 'BAD_USER_INPUT' },
+        };
+      }
+
+      return {
+        message: errorFormateado.message,
+        ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+        extensions: { code: codigo },
+      };
+    }
+
+    if (CODIGOS_GRAPHQL_CLIENTE.has(codigo)) {
+      if (errorFormateado.extensions?.validationErrorCode === 'INTROSPECTION_DISABLED') {
+        return {
+          message: 'La introspección de GraphQL está deshabilitada en este entorno.',
+          ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
+          ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+          extensions: { code: 'BAD_USER_INPUT' },
+        };
+      }
+
+      if (errorFormateado.extensions?.esErrorControlado === true) {
+        return {
+          message: errorFormateado.message,
+          ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
+          ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+          extensions: { code: 'BAD_USER_INPUT' },
+        };
+      }
+
+      if (produccion) {
+        return {
+          message: MENSAJE_CONSULTA_INVALIDA,
+          ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+          extensions: { code: 'BAD_USER_INPUT' },
+        };
+      }
+
+      return {
+        message: errorFormateado.message,
+        ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
+        ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+        extensions: { code: 'BAD_USER_INPUT' },
+      };
+    }
+
     return {
-      message: errorFormateado.message,
+      message: 'Error interno del servidor.',
       ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
-      extensions: { code: codigo },
+      extensions: { code: 'INTERNAL_SERVER_ERROR' },
     };
-  }
-
-  if (CODIGOS_GRAPHQL_CLIENTE.has(codigo)) {
-    // TODO (Falla 31): desactivar sugerencias de esquema en producción.
-    return {
-      message: errorFormateado.message,
-      ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
-      ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
-      extensions: { code: 'BAD_USER_INPUT' },
-    };
-  }
-
-  return {
-    message: 'Error interno del servidor.',
-    ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
-    extensions: { code: 'INTERNAL_SERVER_ERROR' },
   };
 }
 
-export function esProduccion(): boolean {
-  return config.nodeEnv === 'production';
+/** Formateador por defecto evaluando `esProduccion()` dinámicamente. */
+export const formatearError = crearFormateadorError();
+
+export function esProduccion(nodeEnv: string | undefined = process.env.NODE_ENV): boolean {
+  return nodeEnv === 'production';
+}
+
+export const MAX_ALIAS_POR_OPERACION = 5;
+export const MAX_LOGIN_POR_OPERACION = 1;
+
+/**
+ * Regla de validación de GraphQL que limita la cantidad de alias efectivos
+ * por operación y prohíbe múltiples invocaciones de `Mutation.login` en una
+ * misma operación (Falla 26), expandiendo fragmentos inline y nombrados con
+ * protección frente a ciclos.
+ */
+export function crearReglaLimiteAlias(
+  maxAlias: number = MAX_ALIAS_POR_OPERACION,
+  maxLogin: number = MAX_LOGIN_POR_OPERACION,
+): ValidationRule {
+  return (contextoValidacion) => {
+    const fragmentos = new Map<string, FragmentDefinitionNode>();
+    for (const definicion of contextoValidacion.getDocument().definitions) {
+      if (definicion.kind === Kind.FRAGMENT_DEFINITION) {
+        fragmentos.set(definicion.name.value, definicion);
+      }
+    }
+
+    function contarEnSeleccion(
+      seleccion: SelectionSetNode,
+      esRaizMutacion: boolean,
+      pilaFragmentos: Set<string>,
+    ): { alias: number; logins: number } {
+      let alias = 0;
+      let logins = 0;
+
+      for (const nodo of seleccion.selections) {
+        if (nodo.kind === Kind.FIELD) {
+          if (nodo.alias) {
+            alias += 1;
+          }
+          if (esRaizMutacion && nodo.name.value === 'login') {
+            logins += 1;
+          }
+          if (nodo.selectionSet) {
+            const sub = contarEnSeleccion(nodo.selectionSet, false, pilaFragmentos);
+            alias += sub.alias;
+          }
+        } else if (nodo.kind === Kind.INLINE_FRAGMENT) {
+          const sub = contarEnSeleccion(nodo.selectionSet, esRaizMutacion, pilaFragmentos);
+          alias += sub.alias;
+          logins += sub.logins;
+        } else if (nodo.kind === Kind.FRAGMENT_SPREAD) {
+          const nombre = nodo.name.value;
+          if (pilaFragmentos.has(nombre)) continue;
+          const fragmento = fragmentos.get(nombre);
+          if (!fragmento) continue;
+          const nuevaPila = new Set(pilaFragmentos);
+          nuevaPila.add(nombre);
+          const sub = contarEnSeleccion(fragmento.selectionSet, esRaizMutacion, nuevaPila);
+          alias += sub.alias;
+          logins += sub.logins;
+        }
+      }
+
+      return { alias, logins };
+    }
+
+    return {
+      OperationDefinition(operacion) {
+        const esMutacion = operacion.operation === 'mutation';
+        const { alias, logins } = contarEnSeleccion(
+          operacion.selectionSet,
+          esMutacion,
+          new Set<string>(),
+        );
+
+        if (alias > maxAlias) {
+          contextoValidacion.reportError(
+            new GraphQLError(
+              `La operación supera el máximo permitido de ${maxAlias} alias.`,
+              {
+                nodes: [operacion],
+                extensions: { code: 'BAD_USER_INPUT', esErrorControlado: true },
+              },
+            ),
+          );
+        }
+
+        if (esMutacion && logins > maxLogin) {
+          contextoValidacion.reportError(
+            new GraphQLError(
+              'Solo se permite un intento de inicio de sesión por operación.',
+              {
+                nodes: [operacion],
+                extensions: { code: 'BAD_USER_INPUT', esErrorControlado: true },
+              },
+            ),
+          );
+        }
+      },
+    };
+  };
 }
 
 /**
  * Reglas de validación adicionales de GraphQL.
- * Se completan con SDD + TDD en las fallas 26 (alias), 27 (profundidad),
+ * Incluye Falla 26 (límite de alias) y se completa con las fallas 27 (profundidad),
  * 28 (costo) y 31 (sugerencias en producción).
  */
 export function obtenerReglasValidacion(): ValidationRule[] {
-  return [];
+  return [crearReglaLimiteAlias()];
 }
