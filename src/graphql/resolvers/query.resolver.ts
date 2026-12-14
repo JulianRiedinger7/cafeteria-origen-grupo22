@@ -33,6 +33,8 @@ const esquemaFiltroReporte = z.object({
 
 const esquemaFiltrosCatalogo = z.object({
   tipo: z.enum(TipoProductoGraphql).nullish(),
+  variedad: z.string().trim().nullish(),
+  q: z.string().trim().nullish(),
 });
 
 export const queryResolvers: Pick<Resolvers, 'Query'> = {
@@ -43,6 +45,8 @@ export const queryResolvers: Pick<Resolvers, 'Query'> = {
       const entrada = validarConZod(esquemaFiltrosCatalogo, args);
       const lista = await catalogo.listar({
         tipo: entrada.tipo ? tipoProductoGraphqlADb(entrada.tipo) : undefined,
+        variedad: entrada.variedad ?? undefined,
+        q: entrada.q ?? undefined,
       });
       return lista.map(mapearProductoGraphql);
     },

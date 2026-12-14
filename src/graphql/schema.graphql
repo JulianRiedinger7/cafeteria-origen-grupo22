@@ -50,7 +50,7 @@ type Query {
   salud: String!
 
   """Lista productos activos del catálogo aplicando filtros opcionales."""
-  productos(tipo: TipoProducto): [Producto!]!
+  productos(tipo: TipoProducto, variedad: String, q: String): [Producto!]!
 
   """Devuelve el usuario autenticado de la sesión actual o null si es anónimo."""
   yo: Usuario

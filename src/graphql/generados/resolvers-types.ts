@@ -72,7 +72,9 @@ export type Query = {
 
 
 export type QueryProductosArgs = {
+  q?: InputMaybe<Scalars['String']['input']>;
   tipo?: InputMaybe<TipoProducto>;
+  variedad?: InputMaybe<Scalars['String']['input']>;
 };
 
 
