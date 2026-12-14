@@ -58,7 +58,7 @@ export type Producto = {
 
 export type Query = {
   __typename?: 'Query';
-  /** Lista productos activos del catálogo. */
+  /** Lista productos activos del catálogo aplicando filtros opcionales. */
   productos: Array<Producto>;
   /** Agrupa unidades vendidas y facturación por origen de café (solo ADMIN). */
   reportePorOrigen: Array<ReporteOrigen>;
@@ -68,6 +68,11 @@ export type Query = {
   usuarios: Array<Usuario>;
   /** Devuelve el usuario autenticado de la sesión actual o null si es anónimo. */
   yo?: Maybe<Usuario>;
+};
+
+
+export type QueryProductosArgs = {
+  tipo?: InputMaybe<TipoProducto>;
 };
 
 
@@ -225,7 +230,7 @@ export type ProductoResolvers<ContextType = ContextoGraphQL, ParentType extends 
 };
 
 export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
-  productos?: Resolver<Array<ResolversTypes['Producto']>, ParentType, ContextType>;
+  productos?: Resolver<Array<ResolversTypes['Producto']>, ParentType, ContextType, Partial<QueryProductosArgs>>;
   reportePorOrigen?: Resolver<Array<ResolversTypes['ReporteOrigen']>, ParentType, ContextType, Partial<QueryReportePorOrigenArgs>>;
   salud?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   usuarios?: Resolver<Array<ResolversTypes['Usuario']>, ParentType, ContextType>;

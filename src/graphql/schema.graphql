@@ -49,8 +49,8 @@ type Query {
   """Verifica que el endpoint GraphQL esté operativo."""
   salud: String!
 
-  """Lista productos activos del catálogo."""
-  productos: [Producto!]!
+  """Lista productos activos del catálogo aplicando filtros opcionales."""
+  productos(tipo: TipoProducto): [Producto!]!
 
   """Devuelve el usuario autenticado de la sesión actual o null si es anónimo."""
   yo: Usuario

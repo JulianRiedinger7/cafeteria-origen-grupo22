@@ -2,8 +2,14 @@ import { z } from 'zod';
 import * as catalogo from '../../services/catalogo.service';
 import * as reportes from '../../services/reportes.service';
 import * as usuarios from '../../services/usuarios.service';
-import type { Resolvers } from '../generados/resolvers-types';
-import { mapearProductoGraphql } from '../mappers/producto.mapper';
+import {
+  TipoProducto as TipoProductoGraphql,
+  type Resolvers,
+} from '../generados/resolvers-types';
+import {
+  mapearProductoGraphql,
+  tipoProductoGraphqlADb,
+} from '../mappers/producto.mapper';
 import { mapearUsuarioGraphql } from '../mappers/usuario.mapper';
 import { errorEntradaInvalida, exigirRol, validarConZod } from '../seguridad';
 
@@ -25,12 +31,19 @@ const esquemaFiltroReporte = z.object({
   hasta: esquemaFechaIsoOpcional,
 });
 
+const esquemaFiltrosCatalogo = z.object({
+  tipo: z.enum(TipoProductoGraphql).nullish(),
+});
+
 export const queryResolvers: Pick<Resolvers, 'Query'> = {
   Query: {
     salud: () => 'ok',
 
-    productos: async () => {
-      const lista = await catalogo.listar();
+    productos: async (_parent, args) => {
+      const entrada = validarConZod(esquemaFiltrosCatalogo, args);
+      const lista = await catalogo.listar({
+        tipo: entrada.tipo ? tipoProductoGraphqlADb(entrada.tipo) : undefined,
+      });
       return lista.map(mapearProductoGraphql);
     },
 

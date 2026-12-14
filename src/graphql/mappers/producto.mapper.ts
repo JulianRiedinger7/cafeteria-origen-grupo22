@@ -10,8 +10,18 @@ const MAPA_TIPO_DB_A_GQL: Record<TipoProductoDb, TipoProductoGraphql> = {
   pasteleria: TipoProductoGraphql.Pasteleria,
 };
 
+const MAPA_TIPO_GQL_A_DB: Record<TipoProductoGraphql, TipoProductoDb> = {
+  [TipoProductoGraphql.Espresso]: 'espresso',
+  [TipoProductoGraphql.Filtrado]: 'filtrado',
+  [TipoProductoGraphql.Pasteleria]: 'pasteleria',
+};
+
 export function tipoProductoDbAGraphql(tipo: TipoProductoDb): TipoProductoGraphql {
   return MAPA_TIPO_DB_A_GQL[tipo];
+}
+
+export function tipoProductoGraphqlADb(tipo: TipoProductoGraphql): TipoProductoDb {
+  return MAPA_TIPO_GQL_A_DB[tipo];
 }
 
 /**
