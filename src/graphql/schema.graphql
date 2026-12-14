@@ -19,6 +19,26 @@ type Usuario {
   nombre: String
 }
 
+enum TipoProducto {
+  ESPRESSO
+  FILTRADO
+  PASTELERIA
+}
+
+type Producto {
+  id: ID!
+  nombre: String!
+  tipo: TipoProducto!
+  variedad: String
+  tamano: String
+  gramos: Int
+  precioBase: Int!
+  precioPorGramo: Int!
+  precio: Int!
+  descripcion: String!
+  activo: Boolean!
+}
+
 type ReporteOrigen {
   origen: String!
   unidades: Int!
@@ -28,6 +48,9 @@ type ReporteOrigen {
 type Query {
   """Verifica que el endpoint GraphQL esté operativo."""
   salud: String!
+
+  """Lista productos activos del catálogo."""
+  productos: [Producto!]!
 
   """Devuelve el usuario autenticado de la sesión actual o null si es anónimo."""
   yo: Usuario

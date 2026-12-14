@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import * as catalogo from '../../services/catalogo.service';
 import * as reportes from '../../services/reportes.service';
 import * as usuarios from '../../services/usuarios.service';
 import type { Resolvers } from '../generados/resolvers-types';
+import { mapearProductoGraphql } from '../mappers/producto.mapper';
 import { mapearUsuarioGraphql } from '../mappers/usuario.mapper';
 import { errorEntradaInvalida, exigirRol, validarConZod } from '../seguridad';
 
@@ -26,6 +28,11 @@ const esquemaFiltroReporte = z.object({
 export const queryResolvers: Pick<Resolvers, 'Query'> = {
   Query: {
     salud: () => 'ok',
+
+    productos: async () => {
+      const lista = await catalogo.listar();
+      return lista.map(mapearProductoGraphql);
+    },
 
     yo: (_parent, _args, contexto) => {
       if (!contexto.usuario) return null;

@@ -41,8 +41,25 @@ export type MutationProbarConexionArgs = {
   host: Scalars['String']['input'];
 };
 
+export type Producto = {
+  __typename?: 'Producto';
+  activo: Scalars['Boolean']['output'];
+  descripcion: Scalars['String']['output'];
+  gramos?: Maybe<Scalars['Int']['output']>;
+  id: Scalars['ID']['output'];
+  nombre: Scalars['String']['output'];
+  precio: Scalars['Int']['output'];
+  precioBase: Scalars['Int']['output'];
+  precioPorGramo: Scalars['Int']['output'];
+  tamano?: Maybe<Scalars['String']['output']>;
+  tipo: TipoProducto;
+  variedad?: Maybe<Scalars['String']['output']>;
+};
+
 export type Query = {
   __typename?: 'Query';
+  /** Lista productos activos del catálogo. */
+  productos: Array<Producto>;
   /** Agrupa unidades vendidas y facturación por origen de café (solo ADMIN). */
   reportePorOrigen: Array<ReporteOrigen>;
   /** Verifica que el endpoint GraphQL esté operativo. */
@@ -71,6 +88,12 @@ export enum Rol {
   Barista = 'BARISTA',
   Cliente = 'CLIENTE',
   Mozo = 'MOZO'
+}
+
+export enum TipoProducto {
+  Espresso = 'ESPRESSO',
+  Filtrado = 'FILTRADO',
+  Pasteleria = 'PASTELERIA'
 }
 
 export type Usuario = {
@@ -158,10 +181,12 @@ export type ResolversTypes = {
   ID: ResolverTypeWrapper<Scalars['ID']['output']>;
   Int: ResolverTypeWrapper<Scalars['Int']['output']>;
   Mutation: ResolverTypeWrapper<Record<PropertyKey, never>>;
+  Producto: ResolverTypeWrapper<Producto>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
   ReporteOrigen: ResolverTypeWrapper<ReporteOrigen>;
   Rol: Rol;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
+  TipoProducto: TipoProducto;
   Usuario: ResolverTypeWrapper<Usuario>;
 };
 
@@ -171,6 +196,7 @@ export type ResolversParentTypes = {
   ID: Scalars['ID']['output'];
   Int: Scalars['Int']['output'];
   Mutation: Record<PropertyKey, never>;
+  Producto: Producto;
   Query: Record<PropertyKey, never>;
   ReporteOrigen: ReporteOrigen;
   String: Scalars['String']['output'];
@@ -184,7 +210,22 @@ export type MutationResolvers<ContextType = ContextoGraphQL, ParentType extends 
   probarConexion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationProbarConexionArgs, 'host'>>;
 };
 
+export type ProductoResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Producto'] = ResolversParentTypes['Producto']> = {
+  activo?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  descripcion?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  gramos?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  nombre?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  precio?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  precioBase?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  precioPorGramo?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  tamano?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  tipo?: Resolver<ResolversTypes['TipoProducto'], ParentType, ContextType>;
+  variedad?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
 export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
+  productos?: Resolver<Array<ResolversTypes['Producto']>, ParentType, ContextType>;
   reportePorOrigen?: Resolver<Array<ResolversTypes['ReporteOrigen']>, ParentType, ContextType, Partial<QueryReportePorOrigenArgs>>;
   salud?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   usuarios?: Resolver<Array<ResolversTypes['Usuario']>, ParentType, ContextType>;
@@ -206,6 +247,7 @@ export type UsuarioResolvers<ContextType = ContextoGraphQL, ParentType extends R
 
 export type Resolvers<ContextType = ContextoGraphQL> = {
   Mutation?: MutationResolvers<ContextType>;
+  Producto?: ProductoResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
   ReporteOrigen?: ReporteOrigenResolvers<ContextType>;
   Usuario?: UsuarioResolvers<ContextType>;
