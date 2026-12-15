@@ -5,6 +5,7 @@ import { ApolloServerPluginLandingPageDisabled } from '@apollo/server/plugin/dis
 import { ApolloServerPluginDisableSuggestions } from '@apollo/server/plugin/disableSuggestions';
 import type { ContextoGraphQL } from './contexto';
 import { resolvers } from './resolvers';
+import type { Resolvers } from './generados/resolvers-types';
 import {
   crearFormateadorError,
   esProduccion,
@@ -25,8 +26,23 @@ const MUTACIONES_SOLO_TEST = `
 export function cargarTypeDefs(produccion = esProduccion()): string {
   const esquema = fs.readFileSync(RUTA_ESQUEMA, 'utf8');
   if (!produccion) return esquema;
-  // CA-6: resetear/sembrar no se exponen en producción.
-  return esquema.replace(MUTACIONES_SOLO_TEST, '');
+  // CA-6: resetear/sembrar no se exponen en producci��n.
+  const normalizado = MUTACIONES_SOLO_TEST.replace(/\r?\n/g, '\n');
+  const esquemaNormalizado = esquema.replace(/\r?\n/g, '\n');
+  return esquemaNormalizado.replace(normalizado, '');
+}
+
+function resolversParaEntorno(produccion: boolean): Resolvers {
+  if (!produccion) return resolvers;
+
+  const mutation = { ...resolvers.Mutation } as Record<string, unknown>;
+  delete mutation.resetear;
+  delete mutation.sembrar;
+
+  return {
+    ...resolvers,
+    Mutation: mutation as Resolvers['Mutation'],
+  };
 }
 
 export interface OpcionesServidorApollo {
@@ -54,7 +70,7 @@ export function crearServidorApollo(
 
   return new ApolloServer<ContextoGraphQL>({
     typeDefs: cargarTypeDefs(produccion),
-    resolvers,
+    resolvers: resolversParaEntorno(produccion),
     nodeEnv,
     formatError: crearFormateadorError({ produccion }),
     validationRules: obtenerReglasValidacion(),
@@ -63,6 +79,6 @@ export function crearServidorApollo(
     plugins,
     csrfPrevention: true,
     includeStacktraceInErrorResponses: false,
-    // TODO (Falla 29): configurar expl��citamente pol��tica de batching (`allowBatchedHttpRequests`).
+    // TODO (Falla 29): configurar expl������citamente pol������tica de batching (`allowBatchedHttpRequests`).
   });
 }
