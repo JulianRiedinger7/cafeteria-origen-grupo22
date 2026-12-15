@@ -79,6 +79,7 @@ export function crearServidorApollo(
     plugins,
     csrfPrevention: true,
     includeStacktraceInErrorResponses: false,
-    // TODO (Falla 29): configurar expl������citamente pol������tica de batching (`allowBatchedHttpRequests`).
+    // Falla 29: batching HTTP deshabilitado explícitamente.
+    allowBatchedHttpRequests: false,
   });
 }
