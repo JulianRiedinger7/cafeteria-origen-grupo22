@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import * as catalogo from '../../services/catalogo.service';
+import * as comentarios from '../../services/comentarios.service';
 import * as reportes from '../../services/reportes.service';
 import * as usuarios from '../../services/usuarios.service';
 import {
@@ -10,6 +11,7 @@ import {
   mapearProductoGraphql,
   tipoProductoGraphqlADb,
 } from '../mappers/producto.mapper';
+import { mapearResenaGraphql } from '../mappers/resena.mapper';
 import { mapearUsuarioGraphql } from '../mappers/usuario.mapper';
 import {
   errorEntradaInvalida,
@@ -124,6 +126,11 @@ export const queryResolvers: Pick<Resolvers, 'Query'> = {
         desde,
         hasta: hastaNormalizado,
       });
+    },
+
+    resenias: async () => {
+      const lista = await comentarios.listar();
+      return lista.map(mapearResenaGraphql);
     },
   },
 };

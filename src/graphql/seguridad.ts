@@ -121,8 +121,12 @@ export interface OpcionesFormateadorError {
 const MENSAJE_CONSULTA_INVALIDA = 'La consulta GraphQL no es válida.';
 const MENSAJE_VARIABLES_INVALIDAS =
   'Los parámetros enviados en la operación no son válidos.';
+const MENSAJE_CALIFICACION_INVALIDA =
+  'La calificación debe ser un número entero entre 1 y 5.';
 const PATRON_COERCION_VARIABLE =
   /^Variable "\$[^"]+" (?:got invalid value|of required type)\b/;
+const PATRON_ENTERO_INVALIDO =
+  /^(?:Int cannot represent non-integer value:|Argument ".+" has invalid value .*Expected value of type \"Int\")/;
 const PATRON_SUGERENCIA_ESQUEMA =
   /(?:,?\s*did you mean to use\b[^?]*\?|\s*Did you mean\b[^?]*\?|\s*¿Quisiste decir\b[^?]*\?)/i;
 
@@ -189,6 +193,15 @@ export function crearFormateadorError(
       if (errorFormateado.extensions?.esErrorControlado === true) {
         return {
           message: errorFormateado.message,
+          ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
+          ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+          extensions: { code: 'BAD_USER_INPUT' },
+        };
+      }
+
+      if (PATRON_ENTERO_INVALIDO.test(errorFormateado.message)) {
+        return {
+          message: MENSAJE_CALIFICACION_INVALIDA,
           ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
           ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
           extensions: { code: 'BAD_USER_INPUT' },

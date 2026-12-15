@@ -1,11 +1,14 @@
 import type { Request } from 'express';
 import { z } from 'zod';
 import { crearSesion, destruirSesion } from '../../middleware/sesion';
+import { resetearDatosPrueba, sembrarDatosPrueba } from '../../inicializar';
+import * as comentarios from '../../services/comentarios.service';
 import * as conexion from '../../services/conexion.service';
 import * as rateLimitLogin from '../../services/rate-limit-login.service';
 import * as usuarios from '../../services/usuarios.service';
 import type { UsuarioSesion } from '../../tipos';
 import type { Resolvers } from '../generados/resolvers-types';
+import { mapearResenaGraphql } from '../mappers/resena.mapper';
 import { mapearUsuarioGraphql, rolGraphqlADb } from '../mappers/usuario.mapper';
 import {
   errorDemasiadasPeticiones,
@@ -41,6 +44,31 @@ const esquemaHostPermitido = z
     (valor): valor is conexion.HostPermitido => conexion.esHostPermitido(valor),
     'Host no permitido.',
   );
+
+const esquemaCrearResena = z.object({
+  autor: z
+    .string()
+    .trim()
+    .min(2, 'El autor debe tener entre 2 y 40 caracteres.')
+    .max(40, 'El autor debe tener entre 2 y 40 caracteres.'),
+  texto: z
+    .string()
+    .trim()
+    .min(3, 'El texto debe tener entre 3 y 280 caracteres.')
+    .max(280, 'El texto debe tener entre 3 y 280 caracteres.'),
+  calificacion: z
+    .number({ error: 'La calificación debe ser un número entero entre 1 y 5.' })
+    .int('La calificación debe ser un número entero entre 1 y 5.')
+    .min(1, 'La calificación debe ser un número entero entre 1 y 5.')
+    .max(5, 'La calificación debe ser un número entero entre 1 y 5.'),
+});
+
+const esquemaIdResena = z.object({
+  id: z.coerce
+    .number({ error: 'El id de la reseña debe ser un número entero positivo.' })
+    .int('El id de la reseña debe ser un número entero positivo.')
+    .positive('El id de la reseña debe ser un número entero positivo.'),
+});
 
 function extraerIpCliente(req?: Request): string | undefined {
   if (!req) return undefined;
@@ -113,6 +141,32 @@ export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
       exigirRol(contexto, ['admin']);
       const hostSeguro = validarConZod(esquemaHostPermitido, args.host);
       return conexion.probarConexion(hostSeguro);
+    },
+
+    crearResena: async (_parent, args) => {
+      const entrada = validarConZod(esquemaCrearResena, args);
+      const creada = await comentarios.crear(entrada);
+      return mapearResenaGraphql(creada);
+    },
+
+    eliminarResena: async (_parent, args, contexto) => {
+      exigirRol(contexto, ['admin']);
+      const { id } = validarConZod(esquemaIdResena, args);
+      const eliminada = await comentarios.eliminar(id);
+      if (!eliminada) {
+        throw errorNoEncontrado('Reseña no encontrada.');
+      }
+      return mapearResenaGraphql(eliminada);
+    },
+
+    resetear: async () => {
+      await resetearDatosPrueba();
+      return true;
+    },
+
+    sembrar: async () => {
+      await sembrarDatosPrueba();
+      return true;
     },
   },
 };
