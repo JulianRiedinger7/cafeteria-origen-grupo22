@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+﻿import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import * as db from './db';
 import { CATALOGO } from './catalogo';
@@ -13,10 +13,10 @@ interface UsuarioInicial {
 }
 
 /**
- * Carga los datos iniciales (usuarios y catálogo) si la base está vacía.
+ * Carga los datos iniciales (usuarios y catǭlogo) si la base estǭ vac��a.
  *
- * Las contraseñas nuevas se guardan con bcrypt. Las cuentas antiguas en texto
- * plano se migran aquí de forma idempotente, preservando la clave original.
+ * Las contrase��as nuevas se guardan con bcrypt. Las cuentas antiguas en texto
+ * plano se migran aqu�� de forma idempotente, preservando la clave original.
  */
 
 export const USUARIOS_INICIALES: UsuarioInicial[] = [
@@ -24,7 +24,7 @@ export const USUARIOS_INICIALES: UsuarioInicial[] = [
     username: 'admin',
     password: config.adminPassword,
     rol: 'admin',
-    nombre: 'Administración',
+    nombre: 'Administraci��n',
   },
   {
     username: 'valentina',
@@ -83,7 +83,7 @@ export async function inicializarBase(): Promise<void> {
     ]);
   }
 
-  // --- Catálogo -------------------------------------------------------------
+  // --- Catǭlogo -------------------------------------------------------------
   for (const producto of CATALOGO) {
     await db.query(
       `INSERT INTO productos
@@ -118,10 +118,24 @@ export async function inicializarBase(): Promise<void> {
     if (codigoPg === '42P01') {
       console.warn(
         '[init] La tabla "mesas" no existe en este volumen de PostgreSQL. ' +
-          'Ejecutá `docker compose down -v && docker compose up -d --build` para recrear el esquema.',
+          'Ejecutǭ `docker compose down -v && docker compose up -d --build` para recrear el esquema.',
       );
     } else {
       throw err;
     }
   }
+}
+
+/** [TEST] Limpia datos de negocio para dejar la base en estado conocido. */
+export async function resetearDatosPrueba(): Promise<void> {
+  await db.query(
+    `TRUNCATE TABLE pedido_items, pedidos, comentarios, mesas, productos, usuarios
+     RESTART IDENTITY CASCADE`,
+  );
+}
+
+/** [TEST] Restaura datos iniciales deterministas para pruebas. */
+export async function sembrarDatosPrueba(): Promise<void> {
+  await resetearDatosPrueba();
+  await inicializarBase();
 }

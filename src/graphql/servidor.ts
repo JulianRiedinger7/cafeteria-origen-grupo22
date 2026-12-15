@@ -13,9 +13,20 @@ import {
 
 const RUTA_ESQUEMA = path.join(__dirname, 'schema.graphql');
 
+const MUTACIONES_SOLO_TEST = `
+  """[TEST] Elimina datos de negocio para dejar la base en estado limpio."""
+  resetear: Boolean!
+
+  """[TEST] Carga datos iniciales deterministas para pruebas."""
+  sembrar: Boolean!
+`;
+
 /** Carga el esquema SDL desde `src/graphql/schema.graphql`. */
-export function cargarTypeDefs(): string {
-  return fs.readFileSync(RUTA_ESQUEMA, 'utf8');
+export function cargarTypeDefs(produccion = esProduccion()): string {
+  const esquema = fs.readFileSync(RUTA_ESQUEMA, 'utf8');
+  if (!produccion) return esquema;
+  // CA-6: resetear/sembrar no se exponen en producción.
+  return esquema.replace(MUTACIONES_SOLO_TEST, '');
 }
 
 export interface OpcionesServidorApollo {
@@ -42,7 +53,7 @@ export function crearServidorApollo(
     : [];
 
   return new ApolloServer<ContextoGraphQL>({
-    typeDefs: cargarTypeDefs(),
+    typeDefs: cargarTypeDefs(produccion),
     resolvers,
     nodeEnv,
     formatError: crearFormateadorError({ produccion }),
@@ -52,6 +63,6 @@ export function crearServidorApollo(
     plugins,
     csrfPrevention: true,
     includeStacktraceInErrorResponses: false,
-    // TODO (Falla 29): configurar explícitamente política de batching (`allowBatchedHttpRequests`).
+    // TODO (Falla 29): configurar expl��citamente pol��tica de batching (`allowBatchedHttpRequests`).
   });
 }
