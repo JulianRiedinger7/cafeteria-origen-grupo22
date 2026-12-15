@@ -676,8 +676,8 @@ describe('Seguridad GraphQL Falla 29 (Batching de operaciones sin límite)', () 
     });
   });
 
-  describe('CA-2: batch deshabilitado tambi?n en desarrollo/test', () => {
-    test('CA-2: rechaza un batch de 2 operaciones en modo no producci?n con BAD_USER_INPUT y mensaje en castellano', async () => {
+  describe('CA-2: batch deshabilitado tambien en desarrollo/test', () => {
+    test('CA-2: rechaza un batch de 2 operaciones en modo no produccion con BAD_USER_INPUT y mensaje en castellano', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: false });
 
       const res = await request(app)
@@ -695,6 +695,23 @@ describe('Seguridad GraphQL Falla 29 (Batching de operaciones sin límite)', () 
       expect(res.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
       expect(res.body.errors[0].message).toBe(MENSAJE_BATCHING_DESHABILITADO);
       expect(JSON.stringify(res.body)).not.toContain('Operation batching disabled');
+    });
+  });
+
+  describe('CA-3: no regresion operacion unica sigue funcionando', () => {
+    test('CA-3: acepta una operacipn unica (body objeto) y responde con data', async () => {
+      const { app } = await crearAppGraphqlConOpciones({ produccion: true });
+
+      const res = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .set('Accept', 'application/json')
+        .set('Apollo-Require-Preflight', 'true')
+        .send({ query: 'query Salud { salud }' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.errors).toBeUndefined();
+      expect(res.body.data).toEqual({ salud: 'ok' });
     });
   });
 });
