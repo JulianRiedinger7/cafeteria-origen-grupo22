@@ -12,13 +12,13 @@
 - [x] **Ciclo 3 (CA-3 — validación crearResena):**
   - Test rojo: `tests/resolvers/resenias.resolver.test.ts` (`CA-3: rechaza reseña inválida con BAD_USER_INPUT`).
   - Verde: reglas Zod/mensajes.
-- [ ] **Ciclo 4 (CA-4 — eliminar reseña ADMIN):**
+- [x] **Ciclo 4 (CA-4 — eliminar reseña ADMIN):**
   - Test rojo: `tests/resolvers/resenias.resolver.test.ts` (`CA-4: elimina reseña solo ADMIN y rechaza anónimo/no-admin`).
   - Verde: mutation `eliminarResena` + `exigirRol`.
-- [ ] **Ciclo 5 (CA-5 — eliminar inexistente/id inválido):**
+- [x] **Ciclo 5 (CA-5 — eliminar inexistente/id inválido):**
   - Test rojo: `tests/resolvers/resenias.resolver.test.ts` (`CA-5: eliminarResena responde NOT_FOUND o BAD_USER_INPUT según caso`).
   - Verde: manejo id inválido/inexistente.
-- [ ] **Ciclo 6 (CA-6 — resetear/sembrar solo test):**
+- [x] **Ciclo 6 (CA-6 — resetear/sembrar solo test):**
   - Test rojo: `tests/resolvers/resenias.resolver.test.ts` (o integración) (`CA-6: resetear y sembrar funcionan en test y no están disponibles en producción`).
   - Verde: mutaciones condicionales `NODE_ENV=test` + helpers de reset/seed.
 - [ ] **Cierre:** `npm run codegen`, `npm run typecheck`, `npm test`, `npm run test:seguridad`, `npm run check:security`, actualizar checklist, PR a `dev`.

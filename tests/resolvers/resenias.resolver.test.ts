@@ -4,6 +4,7 @@ import { inicializarBase } from '../../src/inicializar';
 import type { ContextoGraphQL } from '../../src/graphql/contexto';
 import { crearLoaders } from '../../src/graphql/loaders';
 import { crearServidorApollo } from '../../src/graphql/servidor';
+import type { UsuarioSesion } from '../../src/tipos';
 
 interface DatosResenaPrueba {
   autor: string;
@@ -49,9 +50,40 @@ const MUTATION_CREAR_RESENA = `
   }
 `;
 
+const MUTATION_ELIMINAR_RESENA = `
+  mutation EliminarResena($id: ID!) {
+    eliminarResena(id: $id) {
+      id
+      autor
+      texto
+      calificacion
+      creadoEn
+    }
+  }
+`;
+
+const MUTATION_RESETEAR = `
+  mutation Resetear {
+    resetear
+  }
+`;
+
+const MUTATION_SEMBRAR = `
+  mutation Sembrar {
+    sembrar
+  }
+`;
+
 function contextoAnonimo(): ContextoGraphQL {
   return {
     usuario: null,
+    loaders: crearLoaders(),
+  };
+}
+
+function contextoConUsuario(usuario: UsuarioSesion): ContextoGraphQL {
+  return {
+    usuario,
     loaders: crearLoaders(),
   };
 }
@@ -266,6 +298,294 @@ describe('Resolvers ? Rese?as (GraphQL)', () => {
 
       const despues = await db.query<{ total: string }>('SELECT COUNT(*)::text AS total FROM comentarios');
       expect(Number(despues.rows[0]?.total ?? 0)).toBe(totalAntes);
+    });
+  });
+
+  describe('CA-4: Mutation.eliminarResena (autorizacion)', () => {
+    test('CA-4: ADMIN elimina una resena existente y la devuelve', async () => {
+      const { rows } = await db.query<{ id: number }>(
+        `INSERT INTO comentarios (autor, texto, calificacion)
+         VALUES ($1, $2, $3)
+         RETURNING id`,
+        ['Autor CA4', 'Resena a eliminar por admin', 4],
+      );
+      const id = rows[0]?.id;
+      expect(id).toBeDefined();
+
+      const server = crearServidorApollo();
+      const respuesta = await server.executeOperation<{ eliminarResena: ResenaGraphqlPrueba }>(
+        {
+          operationName: 'EliminarResena',
+          query: MUTATION_ELIMINAR_RESENA,
+          variables: { id: String(id) },
+        },
+        {
+          contextValue: contextoConUsuario({
+            id: 1,
+            username: 'admin',
+            rol: 'admin',
+            nombre: 'Administrador',
+          }),
+        },
+      );
+
+      expect(respuesta.body.kind).toBe('single');
+      if (respuesta.body.kind === 'single') {
+        expect(respuesta.body.singleResult.errors).toBeUndefined();
+        expect(respuesta.body.singleResult.data?.eliminarResena).toMatchObject({
+          id: String(id),
+          autor: 'Autor CA4',
+          texto: 'Resena a eliminar por admin',
+          calificacion: 4,
+        });
+      }
+
+      const existe = await db.query<{ id: number }>('SELECT id FROM comentarios WHERE id = $1', [id]);
+      expect(existe.rows).toHaveLength(0);
+    });
+
+    test('CA-4: usuario anonimo recibe UNAUTHENTICATED y no elimina la resena', async () => {
+      const { rows } = await db.query<{ id: number }>(
+        `INSERT INTO comentarios (autor, texto, calificacion)
+         VALUES ($1, $2, $3)
+         RETURNING id`,
+        ['Autor CA4 anon', 'No debe borrarse anonimo', 3],
+      );
+      const id = rows[0]?.id;
+      expect(id).toBeDefined();
+
+      try {
+        const server = crearServidorApollo();
+        const respuesta = await server.executeOperation<{ eliminarResena: ResenaGraphqlPrueba }>(
+          {
+            operationName: 'EliminarResena',
+            query: MUTATION_ELIMINAR_RESENA,
+            variables: { id: String(id) },
+          },
+          { contextValue: contextoAnonimo() },
+        );
+
+        expect(respuesta.body.kind).toBe('single');
+        if (respuesta.body.kind === 'single') {
+          expect(respuesta.body.singleResult.data).toBeNull();
+          const errores = respuesta.body.singleResult.errors ?? [];
+          expect(errores).toHaveLength(1);
+          expect(errores[0]?.extensions?.code).toBe('UNAUTHENTICATED');
+          expect(errores[0]?.message).toBe(
+            'Necesitás iniciar sesión para realizar esta operación.',
+          );
+        }
+
+        const existe = await db.query<{ id: number }>('SELECT id FROM comentarios WHERE id = $1', [id]);
+        expect(existe.rows).toHaveLength(1);
+      } finally {
+        await db.query('DELETE FROM comentarios WHERE id = $1', [id]);
+      }
+    });
+
+    test('CA-4: usuario no admin recibe FORBIDDEN y no elimina la resena', async () => {
+      const { rows } = await db.query<{ id: number }>(
+        `INSERT INTO comentarios (autor, texto, calificacion)
+         VALUES ($1, $2, $3)
+         RETURNING id`,
+        ['Autor CA4 barista', 'No debe borrarse barista', 2],
+      );
+      const id = rows[0]?.id;
+      expect(id).toBeDefined();
+
+      try {
+        const server = crearServidorApollo();
+        const respuesta = await server.executeOperation<{ eliminarResena: ResenaGraphqlPrueba }>(
+          {
+            operationName: 'EliminarResena',
+            query: MUTATION_ELIMINAR_RESENA,
+            variables: { id: String(id) },
+          },
+          {
+            contextValue: contextoConUsuario({
+              id: 2,
+              username: 'barista',
+              rol: 'barista',
+              nombre: 'Barista',
+            }),
+          },
+        );
+
+        expect(respuesta.body.kind).toBe('single');
+        if (respuesta.body.kind === 'single') {
+          expect(respuesta.body.singleResult.data).toBeNull();
+          const errores = respuesta.body.singleResult.errors ?? [];
+          expect(errores).toHaveLength(1);
+          expect(errores[0]?.extensions?.code).toBe('FORBIDDEN');
+          expect(errores[0]?.message).toBe(
+            'No tenés permisos suficientes para realizar esta operación.',
+          );
+        }
+
+        const existe = await db.query<{ id: number }>('SELECT id FROM comentarios WHERE id = $1', [id]);
+        expect(existe.rows).toHaveLength(1);
+      } finally {
+        await db.query('DELETE FROM comentarios WHERE id = $1', [id]);
+      }
+    });
+  });
+
+  describe('CA-5: Mutation.eliminarResena (id invalido o inexistente)', () => {
+    test('CA-5: id inexistente devuelve NOT_FOUND para ADMIN', async () => {
+      const server = crearServidorApollo();
+      const respuesta = await server.executeOperation<{ eliminarResena: ResenaGraphqlPrueba }>(
+        {
+          operationName: 'EliminarResena',
+          query: MUTATION_ELIMINAR_RESENA,
+          variables: { id: '999999' },
+        },
+        {
+          contextValue: contextoConUsuario({
+            id: 1,
+            username: 'admin',
+            rol: 'admin',
+            nombre: 'Administrador',
+          }),
+        },
+      );
+
+      expect(respuesta.body.kind).toBe('single');
+      if (respuesta.body.kind === 'single') {
+        expect(respuesta.body.singleResult.data).toBeNull();
+        const errores = respuesta.body.singleResult.errors ?? [];
+        expect(errores).toHaveLength(1);
+        expect(errores[0]?.extensions?.code).toBe('NOT_FOUND');
+        expect(errores[0]?.message).toBe('Reseña no encontrada.');
+      }
+    });
+
+    test('CA-5: id invalido devuelve BAD_USER_INPUT para ADMIN', async () => {
+      const server = crearServidorApollo();
+      const respuesta = await server.executeOperation<{ eliminarResena: ResenaGraphqlPrueba }>(
+        {
+          operationName: 'EliminarResena',
+          query: MUTATION_ELIMINAR_RESENA,
+          variables: { id: 'abc' },
+        },
+        {
+          contextValue: contextoConUsuario({
+            id: 1,
+            username: 'admin',
+            rol: 'admin',
+            nombre: 'Administrador',
+          }),
+        },
+      );
+
+      expect(respuesta.body.kind).toBe('single');
+      if (respuesta.body.kind === 'single') {
+        expect(respuesta.body.singleResult.data).toBeNull();
+        const errores = respuesta.body.singleResult.errors ?? [];
+        expect(errores).toHaveLength(1);
+        expect(errores[0]?.extensions?.code).toBe('BAD_USER_INPUT');
+        expect(errores[0]?.message).toBe(
+          'El id de la reseña debe ser un número entero positivo.',
+        );
+      }
+    });
+  });
+
+  describe('CA-6: Mutaciones resetear y sembrar (solo test)', () => {
+    test('CA-6: resetear limpia datos y sembrar restaura datos deterministas en entorno de test', async () => {
+      const server = crearServidorApollo();
+
+      await db.query(
+        `INSERT INTO comentarios (autor, texto, calificacion) VALUES ($1, $2, $3)`,
+        ['Temporal CA6', 'Debe borrarse con resetear', 4],
+      );
+
+      const respuestaResetear = await server.executeOperation<{ resetear: boolean }>(
+        { operationName: 'Resetear', query: MUTATION_RESETEAR },
+        { contextValue: contextoAnonimo() },
+      );
+
+      expect(respuestaResetear.body.kind).toBe('single');
+      if (respuestaResetear.body.kind === 'single') {
+        expect(respuestaResetear.body.singleResult.errors).toBeUndefined();
+        expect(respuestaResetear.body.singleResult.data?.resetear).toBe(true);
+      }
+
+      const comentarios = await db.query<{ total: string }>(
+        'SELECT COUNT(*)::text AS total FROM comentarios',
+      );
+      const productos = await db.query<{ total: string }>(
+        'SELECT COUNT(*)::text AS total FROM productos',
+      );
+      const usuarios = await db.query<{ total: string }>(
+        'SELECT COUNT(*)::text AS total FROM usuarios',
+      );
+      expect(Number(comentarios.rows[0]?.total ?? -1)).toBe(0);
+      expect(Number(productos.rows[0]?.total ?? -1)).toBe(0);
+      expect(Number(usuarios.rows[0]?.total ?? -1)).toBe(0);
+
+      const respuestaSembrar = await server.executeOperation<{ sembrar: boolean }>(
+        { operationName: 'Sembrar', query: MUTATION_SEMBRAR },
+        { contextValue: contextoAnonimo() },
+      );
+
+      expect(respuestaSembrar.body.kind).toBe('single');
+      if (respuestaSembrar.body.kind === 'single') {
+        expect(respuestaSembrar.body.singleResult.errors).toBeUndefined();
+        expect(respuestaSembrar.body.singleResult.data?.sembrar).toBe(true);
+      }
+
+      const productosSembrados = await db.query<{ total: string }>(
+        'SELECT COUNT(*)::text AS total FROM productos',
+      );
+      const usuariosSembrados = await db.query<{ total: string }>(
+        'SELECT COUNT(*)::text AS total FROM usuarios',
+      );
+      const mesasSembradas = await db.query<{ total: string }>(
+        'SELECT COUNT(*)::text AS total FROM mesas',
+      );
+      expect(Number(productosSembrados.rows[0]?.total ?? 0)).toBeGreaterThan(0);
+      expect(Number(usuariosSembrados.rows[0]?.total ?? 0)).toBeGreaterThan(0);
+      expect(Number(mesasSembradas.rows[0]?.total ?? 0)).toBeGreaterThan(0);
+    });
+
+    test('CA-6: en produccion resetear y sembrar no estan disponibles y no modifican datos', async () => {
+      const serverProd = crearServidorApollo({ produccion: true });
+
+      await db.query(
+        `INSERT INTO comentarios (autor, texto, calificacion) VALUES ($1, $2, $3)`,
+        ['Persistente CA6', 'No debe borrarse en modo produccion', 5],
+      );
+      const antes = await db.query<{ total: string }>(
+        'SELECT COUNT(*)::text AS total FROM comentarios',
+      );
+      const totalAntes = Number(antes.rows[0]?.total ?? 0);
+
+      const respuestaResetear = await serverProd.executeOperation<{ resetear: boolean }>(
+        { operationName: 'Resetear', query: MUTATION_RESETEAR },
+        { contextValue: contextoAnonimo() },
+      );
+      const respuestaSembrar = await serverProd.executeOperation<{ sembrar: boolean }>(
+        { operationName: 'Sembrar', query: MUTATION_SEMBRAR },
+        { contextValue: contextoAnonimo() },
+      );
+
+      for (const respuesta of [respuestaResetear, respuestaSembrar]) {
+        expect(respuesta.body.kind).toBe('single');
+        if (respuesta.body.kind === 'single') {
+          const errores = respuesta.body.singleResult.errors ?? [];
+          expect(errores.length).toBeGreaterThan(0);
+          expect(errores[0]?.extensions?.code).toBe('BAD_USER_INPUT');
+          expect(errores[0]?.message).not.toContain('resetear');
+          expect(errores[0]?.message).not.toContain('sembrar');
+        }
+      }
+
+      const despues = await db.query<{ total: string }>(
+        'SELECT COUNT(*)::text AS total FROM comentarios',
+      );
+      expect(Number(despues.rows[0]?.total ?? 0)).toBe(totalAntes);
+
+      await db.query('DELETE FROM comentarios WHERE autor = $1', ['Persistente CA6']);
     });
   });
 });
