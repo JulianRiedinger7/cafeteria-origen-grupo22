@@ -650,12 +650,12 @@ describe('Seguridad GraphQL · Falla 31 (Sugerencias y mensajes que filtran el e
   });
 });
 
-describe('Seguridad GraphQL ? Falla 29 (Batching de operaciones sin l?mite)', () => {
-  const MENSAJE_BATCHING_DESHABILITADO =
+describe('Seguridad GraphQL Falla 29 (Batching de operaciones sin límite)', () => {
+    const MENSAJE_BATCHING_DESHABILITADO =
     'No se permite enviar m?ltiples operaciones GraphQL en una misma petici?n.';
 
-  describe('CA-1: batch deshabilitado en producci?n con mensaje controlado', () => {
-    test('CA-1: rechaza un batch de 2 operaciones en producci?n con BAD_USER_INPUT y mensaje en castellano', async () => {
+  describe('CA-1: batch deshabilitado en produccion con mensaje controlado', () => {
+    test('CA-1: rechaza un batch de 2 operaciones en produccion con BAD_USER_INPUT y mensaje en castellano', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: true });
 
       const res = await request(app)

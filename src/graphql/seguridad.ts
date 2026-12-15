@@ -121,6 +121,8 @@ export interface OpcionesFormateadorError {
 const MENSAJE_CONSULTA_INVALIDA = 'La consulta GraphQL no es válida.';
 const MENSAJE_VARIABLES_INVALIDAS =
   'Los parámetros enviados en la operación no son válidos.';
+const MENSAJE_BATCHING_DESHABILITADO =
+  'No se permite enviar m?ltiples operaciones GraphQL en una misma petici?n.';
 const MENSAJE_CALIFICACION_INVALIDA =
   'La calificación debe ser un número entero entre 1 y 5.';
 const PATRON_COERCION_VARIABLE =
@@ -189,6 +191,16 @@ export function crearFormateadorError(
           extensions: { code: 'BAD_USER_INPUT' },
         };
       }
+
+      if (errorFormateado.message === 'Operation batching disabled.') {
+        return {
+          message: MENSAJE_BATCHING_DESHABILITADO,
+          ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
+          ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+          extensions: { code: 'BAD_USER_INPUT' },
+        };
+      }
+
 
       if (errorFormateado.extensions?.esErrorControlado === true) {
         return {
