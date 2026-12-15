@@ -675,4 +675,26 @@ describe('Seguridad GraphQL Falla 29 (Batching de operaciones sin límite)', () 
       expect(JSON.stringify(res.body)).not.toContain('Operation batching disabled');
     });
   });
+
+  describe('CA-2: batch deshabilitado tambi?n en desarrollo/test', () => {
+    test('CA-2: rechaza un batch de 2 operaciones en modo no producci?n con BAD_USER_INPUT y mensaje en castellano', async () => {
+      const { app } = await crearAppGraphqlConOpciones({ produccion: false });
+
+      const res = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .set('Accept', 'application/json')
+        .set('Apollo-Require-Preflight', 'true')
+        .send([
+          { query: 'query A { salud }' },
+          { query: 'query B { salud }' },
+        ]);
+
+      expect(res.status).toBe(400);
+      expect(Array.isArray(res.body.errors)).toBe(true);
+      expect(res.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(res.body.errors[0].message).toBe(MENSAJE_BATCHING_DESHABILITADO);
+      expect(JSON.stringify(res.body)).not.toContain('Operation batching disabled');
+    });
+  });
 });
