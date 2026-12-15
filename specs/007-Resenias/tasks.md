@@ -6,10 +6,10 @@
 - [x] **Ciclo 1 (CA-1 — listar reseñas):**
   - Test rojo: `tests/resolvers/resenias.resolver.test.ts` (`CA-1: lista reseñas públicas ordenadas de la más nueva a la más vieja`).
   - Verde: schema `Resena`/`resenias`, mapper, resolver query, codegen.
-- [ ] **Ciclo 2 (CA-2 — crear reseña válida):**
+- [x] **Ciclo 2 (CA-2 — crear reseña válida):**
   - Test rojo: `tests/resolvers/resenias.resolver.test.ts` (`CA-2: crea una reseña válida y la devuelve`).
   - Verde: mutation `crearResena` + validación Zod + servicio.
-- [ ] **Ciclo 3 (CA-3 — validación crearResena):**
+- [x] **Ciclo 3 (CA-3 — validación crearResena):**
   - Test rojo: `tests/resolvers/resenias.resolver.test.ts` (`CA-3: rechaza reseña inválida con BAD_USER_INPUT`).
   - Verde: reglas Zod/mensajes.
 - [ ] **Ciclo 4 (CA-4 — eliminar reseña ADMIN):**
