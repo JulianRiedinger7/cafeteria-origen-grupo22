@@ -21,4 +21,4 @@
 - [x] **Ciclo 6 (CA-6 — resetear/sembrar solo test):**
   - Test rojo: `tests/resolvers/resenias.resolver.test.ts` (o integración) (`CA-6: resetear y sembrar funcionan en test y no están disponibles en producción`).
   - Verde: mutaciones condicionales `NODE_ENV=test` + helpers de reset/seed.
-- [ ] **Cierre:** `npm run codegen`, `npm run typecheck`, `npm test`, `npm run test:seguridad`, `npm run check:security`, actualizar checklist, PR a `dev`.
+- [x] **Cierre:** `npm run codegen`, `npm run typecheck`, `npm test`, `npm run test:seguridad`, `npm run check:security` OK. Falta abrir PR a `dev`.
