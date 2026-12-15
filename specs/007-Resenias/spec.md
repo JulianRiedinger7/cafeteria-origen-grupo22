@@ -3,7 +3,7 @@
 - **Rama:** `feat/007-resenias-graphql`
 - **Responsable:** Integrante 2
 - **Revisor:** Integrante 1
-- **Estado:** Borrador
+- **Estado:** Implementado
 
 ## 1. Resumen y objetivo
 
