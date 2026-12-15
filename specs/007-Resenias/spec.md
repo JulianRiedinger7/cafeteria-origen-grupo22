@@ -1,8 +1,8 @@
 ﻿# Spec 007 — Reseñas (GraphQL) y utilidades de test (`resetear`/`sembrar`)
 
 - **Rama:** `feat/007-resenias-graphql`
-- **Responsable:** (por definir)
-- **Revisor:** (por definir)
+- **Responsable:** Integrante 2
+- **Revisor:** Integrante 1
 - **Estado:** Borrador
 
 ## 1. Resumen y objetivo

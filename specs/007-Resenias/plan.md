@@ -8,7 +8,7 @@
 - `src/graphql/resolvers/mutation.resolver.ts` — resolvers `crearResena`, `eliminarResena`, `resetear`, `sembrar` (test-only).
 - `src/graphql/mappers/resena.mapper.ts` (nuevo) — mapear fila `Comentario` DB -> `Resena` GraphQL (fechas a ISO string, ids string).
 - `src/services/comentarios.service.ts` — reutilizar; ajustar tipos/validaciones mínimas si hace falta (sin romper REST).
-- `src/inicializar.ts` o `src/services/*` (según convenga) — helper `resetearDatosPrueba()` / `sembrarDatosPrueba()` usado por mutaciones test-only.
+- `src/inicializar.ts`  — helper `resetearDatosPrueba()` / `sembrarDatosPrueba()` usado por mutaciones test-only.
 - `src/graphql/seguridad.ts` / helpers existentes — `validarConZod`, `exigirRol`.
 - Tests: `tests/resolvers/resenias.resolver.test.ts` (nuevo), opcional integración HTTP GraphQL.
 
