@@ -2,8 +2,8 @@
 
 > Orden SDD -> TDD incremental: spec aprobada, luego `test: ... CA-X (rojo)` -> `feat: ... CA-X (verde)` por criterio.
 
-- [ ] **T0 (Spec):** Crear `specs/007-Resenias/{spec.md,plan.md,tasks.md}` y commit `spec: 007 resenias graphql`.
-- [ ] **Ciclo 1 (CA-1 — listar reseñas):**
+- [x] **T0 (Spec):** Crear `specs/007-Resenias/{spec.md,plan.md,tasks.md}` y commit `spec: 007 resenias graphql`.
+- [x] **Ciclo 1 (CA-1 — listar reseñas):**
   - Test rojo: `tests/resolvers/resenias.resolver.test.ts` (`CA-1: lista reseñas públicas ordenadas de la más nueva a la más vieja`).
   - Verde: schema `Resena`/`resenias`, mapper, resolver query, codegen.
 - [ ] **Ciclo 2 (CA-2 — crear reseña válida):**
