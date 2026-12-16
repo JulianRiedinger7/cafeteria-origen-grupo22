@@ -743,4 +743,61 @@ describe('Seguridad GraphQL — Falla 32 (Tamaño de body sin límite)', () => {
     expect(JSON.stringify(res.body)).not.toContain('stack');
     expect(JSON.stringify(res.body)).not.toContain(relleno.slice(0, 32));
   });
+
+  test('CA-2: permite operación GraphQL válida pequeña con preflight y CSRF válido', async () => {
+    const agente = request.agent(app);
+    const csrf = await agente.get('/api/csrf-token');
+    expect(csrf.status).toBe(200);
+    const token = (csrf.body as { token?: string }).token;
+    expect(typeof token).toBe('string');
+
+    const res = await agente
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .set('Accept', 'application/json')
+      .set('Apollo-Require-Preflight', 'true')
+      .set('X-CSRF-Token', token as string)
+      .send({
+        operationName: 'Salud',
+        query: 'query Salud { salud }',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.errors).toBeUndefined();
+    expect(res.body.data).toEqual({ salud: 'ok' });
+  });
+
+  test('CA-3: rechaza POST /graphql con mutación sin token CSRF y no ejecuta el resolver', async () => {
+    const espiaAutenticar = vi.spyOn(usuarios, 'autenticar').mockResolvedValue({
+      id: 1,
+      username: 'admin',
+      password: 'hash-prueba',
+      rol: 'admin',
+      nombre: 'Admin',
+      creado_en: new Date(),
+    });
+
+    try {
+      const res = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .set('Accept', 'application/json')
+        .set('Apollo-Require-Preflight', 'true')
+        .send({
+          operationName: 'Login',
+          query:
+            'mutation Login($usuario: String!, $contrasena: String!) { login(usuario: $usuario, contrasena: $contrasena) { id } }',
+          variables: { usuario: 'admin', contrasena: 'Secreta_123' },
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({
+        error: 'Token anti-CSRF inválido o ausente.',
+        code: 'CSRF_INVALID',
+      });
+      expect(espiaAutenticar).not.toHaveBeenCalled();
+    } finally {
+      espiaAutenticar.mockRestore();
+    }
+  });
 });
