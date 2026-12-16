@@ -801,4 +801,33 @@ describe('Seguridad GraphQL — Falla 32 (Tamaño de body sin límite)', () => {
     }
   });
 
+  test('CA-5: rechaza POST /graphql con Origin o Referer de otro host', async () => {
+    const agente = request.agent(app);
+    const csrf = await agente.get('/api/csrf-token');
+    expect(csrf.status).toBe(200);
+    const token = (csrf.body as { token?: string }).token;
+    expect(typeof token).toBe('string');
+
+    const cabecerasInvalidas = [
+      { nombre: 'Origin', valor: 'https://origen-malicioso.example' },
+      { nombre: 'Referer', valor: 'https://referer-malicioso.example/formulario' },
+    ];
+
+    for (const cabecera of cabecerasInvalidas) {
+      const res = await agente
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .set('Apollo-Require-Preflight', 'true')
+        .set('X-CSRF-Token', token as string)
+        .set(cabecera.nombre, cabecera.valor)
+        .send({ operationName: 'Salud', query: 'query Salud { salud }' });
+
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({
+        error: 'Origen de la petición no permitido.',
+        code: 'CSRF_ORIGIN_INVALID',
+      });
+    }
+  });
+
 });
