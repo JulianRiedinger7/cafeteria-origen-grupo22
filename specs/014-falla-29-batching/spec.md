@@ -3,7 +3,7 @@
 - **Rama:** `fix/falla-29-batching`
 - **Responsable:** Integrante 2
 - **Revisor:** Integrante 1
-- **Estado:** Borrador
+- **Estado:** Implementado
 
 ## 1. Resumen y objetivo
 

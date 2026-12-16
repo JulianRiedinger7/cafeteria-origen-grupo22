@@ -4,6 +4,7 @@ import type { ApolloServer } from '@apollo/server';
 import request from 'supertest';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
+import app from '../src/app';
 import { crearContexto, type ContextoGraphQL } from '../src/graphql/contexto';
 import { esProduccion } from '../src/graphql/seguridad';
 import { crearServidorApollo } from '../src/graphql/servidor';
@@ -714,4 +715,119 @@ describe('Seguridad GraphQL Falla 29 (Batching de operaciones sin límite)', () 
       expect(res.body.data).toEqual({ salud: 'ok' });
     });
   });
+});
+
+describe('Seguridad GraphQL — Falla 32 (Tamaño de body sin límite)', () => {
+  test('CA-1: rechaza body JSON mayor a 100kb con 413, mensaje controlado y code PAYLOAD_TOO_LARGE', async () => {
+    const relleno = 'a'.repeat(102401);
+    const body = JSON.stringify({
+      query: 'query Salud { salud }',
+      variables: { relleno },
+    });
+
+    expect(Buffer.byteLength(body, 'utf8')).toBeGreaterThan(102400);
+
+    const res = await request(app)
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .set('Accept', 'application/json')
+      .set('Apollo-Require-Preflight', 'true')
+      .send(body);
+
+    expect(res.status).toBe(413);
+    expect(res.body.data).toBeUndefined();
+    expect(Array.isArray(res.body.errors)).toBe(true);
+    expect(res.body.errors[0].extensions).toEqual({ code: 'PAYLOAD_TOO_LARGE' });
+    expect(res.body.errors[0].message).toBe('La petición supera el tamaño máximo permitido.');
+    expect(JSON.stringify(res.body)).not.toContain('entity.too.large');
+    expect(JSON.stringify(res.body)).not.toContain('stack');
+    expect(JSON.stringify(res.body)).not.toContain(relleno.slice(0, 32));
+  });
+
+  test('CA-2: permite operación GraphQL válida pequeña con preflight y CSRF válido', async () => {
+    const agente = request.agent(app);
+    const csrf = await agente.get('/api/csrf-token');
+    expect(csrf.status).toBe(200);
+    const token = (csrf.body as { token?: string }).token;
+    expect(typeof token).toBe('string');
+
+    const res = await agente
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .set('Accept', 'application/json')
+      .set('Apollo-Require-Preflight', 'true')
+      .set('X-CSRF-Token', token as string)
+      .send({
+        operationName: 'Salud',
+        query: 'query Salud { salud }',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.errors).toBeUndefined();
+    expect(res.body.data).toEqual({ salud: 'ok' });
+  });
+
+  test('CA-3: rechaza POST /graphql con mutación sin token CSRF y no ejecuta el resolver', async () => {
+    const espiaAutenticar = vi.spyOn(usuarios, 'autenticar').mockResolvedValue({
+      id: 1,
+      username: 'admin',
+      password: 'hash-prueba',
+      rol: 'admin',
+      nombre: 'Admin',
+      creado_en: new Date(),
+    });
+
+    try {
+      const res = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .set('Accept', 'application/json')
+        .set('Apollo-Require-Preflight', 'true')
+        .send({
+          operationName: 'Login',
+          query:
+            'mutation Login($usuario: String!, $contrasena: String!) { login(usuario: $usuario, contrasena: $contrasena) { id } }',
+          variables: { usuario: 'admin', contrasena: 'Secreta_123' },
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({
+        error: 'Token anti-CSRF inválido o ausente.',
+        code: 'CSRF_INVALID',
+      });
+      expect(espiaAutenticar).not.toHaveBeenCalled();
+    } finally {
+      espiaAutenticar.mockRestore();
+    }
+  });
+
+  test('CA-5: rechaza POST /graphql con Origin o Referer de otro host', async () => {
+    const agente = request.agent(app);
+    const csrf = await agente.get('/api/csrf-token');
+    expect(csrf.status).toBe(200);
+    const token = (csrf.body as { token?: string }).token;
+    expect(typeof token).toBe('string');
+
+    const cabecerasInvalidas = [
+      { nombre: 'Origin', valor: 'https://origen-malicioso.example' },
+      { nombre: 'Referer', valor: 'https://referer-malicioso.example/formulario' },
+    ];
+
+    for (const cabecera of cabecerasInvalidas) {
+      const res = await agente
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .set('Apollo-Require-Preflight', 'true')
+        .set('X-CSRF-Token', token as string)
+        .set(cabecera.nombre, cabecera.valor)
+        .send({ operationName: 'Salud', query: 'query Salud { salud }' });
+
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({
+        error: 'Origen de la petición no permitido.',
+        code: 'CSRF_ORIGIN_INVALID',
+      });
+    }
+  });
+
 });

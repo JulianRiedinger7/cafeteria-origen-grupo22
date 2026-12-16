@@ -72,9 +72,11 @@ describe('Integración REST · POST /api/admin/imagenes (CA-6)', () => {
     expect(resAnon.status).toBe(401);
 
     const cliente = request.agent(app);
+    const csrfLogin = await obtenerCsrf(cliente);
     await cliente
       .post('/graphql')
       .set('Content-Type', 'application/json')
+      .set('X-CSRF-Token', csrfLogin)
       .send({
         operationName: 'Login',
         query: MUTATION_LOGIN,
@@ -92,9 +94,11 @@ describe('Integración REST · POST /api/admin/imagenes (CA-6)', () => {
 
   test('CA-6: rechaza extensión prohibida (.html) y contenido con MIME falso (.png)', async () => {
     const admin = request.agent(app);
+    const csrfLogin = await obtenerCsrf(admin);
     await admin
       .post('/graphql')
       .set('Content-Type', 'application/json')
+      .set('X-CSRF-Token', csrfLogin)
       .send({
         operationName: 'Login',
         query: MUTATION_LOGIN,
@@ -123,9 +127,11 @@ describe('Integración REST · POST /api/admin/imagenes (CA-6)', () => {
 
   test('CA-6: permite a ADMIN subir un PNG válido guardándolo con nombre UUID aleatorio', async () => {
     const admin = request.agent(app);
+    const csrfLogin = await obtenerCsrf(admin);
     await admin
       .post('/graphql')
       .set('Content-Type', 'application/json')
+      .set('X-CSRF-Token', csrfLogin)
       .send({
         operationName: 'Login',
         query: MUTATION_LOGIN,

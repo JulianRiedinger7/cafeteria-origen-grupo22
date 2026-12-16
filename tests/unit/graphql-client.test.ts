@@ -57,6 +57,7 @@ interface ModuloOrigenGraphQL {
   ErrorGraphQL: ConstructorErrorGraphQL;
   crearCliente: (opciones?: {
     endpoint?: string;
+    csrfEndpoint?: string;
     fetchFn?: FetchCompatible;
     headersExtra?: Record<string, string>;
   }) => ClienteGraphQL;
@@ -286,5 +287,65 @@ describe('Cliente GraphQL compartido (src/public/js/graphql.js) · CA-1 y CA-2',
       expect(e.message).toBe('Error de conexión con el servidor.');
       return true;
     });
+  });
+
+  test('CA-4: reintenta una sola vez tras CSRF_INVALID obteniendo token de /api/csrf-token', async () => {
+    const { crearCliente } = cargarModuloGraphql();
+    const fetchMock = vi.fn<FetchCompatible>(async (url, opciones) => {
+      if (url === '/api/csrf-token') {
+        return crearRespuesta(200, JSON.stringify({ token: 'csrf-nuevo' }));
+      }
+      if (!opciones?.headers?.['X-CSRF-Token']) {
+        return crearRespuesta(
+          403,
+          JSON.stringify({
+            error: 'Token anti-CSRF inválido o ausente.',
+            code: 'CSRF_INVALID',
+          }),
+        );
+      }
+      return crearRespuesta(200, JSON.stringify({ data: { salud: 'ok' } }));
+    });
+
+    const cliente = crearCliente({ fetchFn: fetchMock });
+    const datos = await cliente.ejecutar<{ salud: string }>({
+      operationName: 'Salud',
+      query: 'query Salud { salud }',
+    });
+
+    expect(datos).toEqual({ salud: 'ok' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[0][0]).toBe('/graphql');
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/csrf-token');
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('GET');
+    expect(fetchMock.mock.calls[2][0]).toBe('/graphql');
+    expect(fetchMock.mock.calls[2][1]?.headers?.['X-CSRF-Token']).toBe('csrf-nuevo');
+  });
+
+  test('CA-4: no reintenta ante CSRF_ORIGIN_INVALID y propaga su código', async () => {
+    const { crearCliente, ErrorGraphQL } = cargarModuloGraphql();
+    const fetchMock = vi.fn<FetchCompatible>(async () =>
+      crearRespuesta(
+        403,
+        JSON.stringify({
+          error: 'Origen de la petición no permitido.',
+          code: 'CSRF_ORIGIN_INVALID',
+        }),
+      ),
+    );
+
+    const cliente = crearCliente({ fetchFn: fetchMock });
+
+    await expect(
+      cliente.ejecutar({ operationName: 'Salud', query: 'query Salud { salud }' }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(ErrorGraphQL);
+      const e = err as InstanciaErrorGraphQL;
+      expect(e.code).toBe('CSRF_ORIGIN_INVALID');
+      expect(e.status).toBe(403);
+      return true;
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
