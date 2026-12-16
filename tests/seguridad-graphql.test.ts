@@ -4,6 +4,7 @@ import type { ApolloServer } from '@apollo/server';
 import request from 'supertest';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
+import app from '../src/app';
 import { crearContexto, type ContextoGraphQL } from '../src/graphql/contexto';
 import { esProduccion } from '../src/graphql/seguridad';
 import { crearServidorApollo } from '../src/graphql/servidor';
@@ -15,7 +16,7 @@ interface ServidorPruebaHttp {
 }
 
 const MENSAJE_INTROSPECCION_DESHABILITADA =
-  'La introspección de GraphQL está deshabilitada en este entorno.';
+  'La introspecciÃ³n de GraphQL estÃ¡ deshabilitada en este entorno.';
 
 const servidoresAbiertos: ApolloServer<ContextoGraphQL>[] = [];
 
@@ -65,9 +66,9 @@ afterEach(async () => {
   }
 });
 
-describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en producción)', () => {
-  describe('CA-1: detección dinámica de producción y bloqueo de __schema / __type', () => {
-    test('CA-1: esProduccion evalúa dinámicamente process.env.NODE_ENV', async () => {
+describe('Seguridad GraphQL Â· Falla 25 (IntrospecciÃ³n y landing page en producciÃ³n)', () => {
+  describe('CA-1: detecciÃ³n dinÃ¡mica de producciÃ³n y bloqueo de __schema / __type', () => {
+    test('CA-1: esProduccion evalÃºa dinÃ¡micamente process.env.NODE_ENV', async () => {
       const enProd = await conNodeEnv('production', () => esProduccion());
       const enDev = await conNodeEnv('development', () => esProduccion());
       const enTest = await conNodeEnv('test', () => esProduccion());
@@ -77,7 +78,7 @@ describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en produc
       expect(enTest).toBe(false);
     });
 
-    test('CA-1: bloquea __schema en producción con BAD_USER_INPUT y mensaje seguro en castellano', async () => {
+    test('CA-1: bloquea __schema en producciÃ³n con BAD_USER_INPUT y mensaje seguro en castellano', async () => {
       const { app } = await crearAppGraphqlEnEntorno('production');
 
       const res = await request(app)
@@ -97,7 +98,7 @@ describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en produc
       expect(res.body.errors[0].message).not.toContain('introspection: true');
     });
 
-    test('CA-1: bloquea __type en producción con BAD_USER_INPUT y mensaje seguro en castellano', async () => {
+    test('CA-1: bloquea __type en producciÃ³n con BAD_USER_INPUT y mensaje seguro en castellano', async () => {
       const { app } = await crearAppGraphqlEnEntorno('production');
 
       const res = await request(app)
@@ -117,8 +118,8 @@ describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en produc
     });
   });
 
-  describe('CA-2: landing page / Apollo Sandbox / Playground deshabilitados en producción', () => {
-    test('CA-2: GET /graphql con Accept text/html responde HTTP 400 JSON y nunca HTML en producción', async () => {
+  describe('CA-2: landing page / Apollo Sandbox / Playground deshabilitados en producciÃ³n', () => {
+    test('CA-2: GET /graphql con Accept text/html responde HTTP 400 JSON y nunca HTML en producciÃ³n', async () => {
       const { app } = await crearAppGraphqlEnEntorno('production');
 
       const res = await request(app).get('/graphql').set('Accept', 'text/html');
@@ -130,7 +131,7 @@ describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en produc
       expect(res.text.toLowerCase()).not.toContain('sandbox');
     });
 
-    test('CA-2: GET /graphql con Accept text/html y Apollo-Require-Preflight responde HTTP 406 sin HTML en producción', async () => {
+    test('CA-2: GET /graphql con Accept text/html y Apollo-Require-Preflight responde HTTP 406 sin HTML en producciÃ³n', async () => {
       const { app } = await crearAppGraphqlEnEntorno('production');
 
       const res = await request(app)
@@ -145,8 +146,8 @@ describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en produc
     });
   });
 
-  describe('CA-3: evasión por GET, alias y fragmentos también bloqueada en producción', () => {
-    test('CA-3: bloquea introspección por GET /graphql con cabecera de preflight', async () => {
+  describe('CA-3: evasiÃ³n por GET, alias y fragmentos tambiÃ©n bloqueada en producciÃ³n', () => {
+    test('CA-3: bloquea introspecciÃ³n por GET /graphql con cabecera de preflight', async () => {
       const { app } = await crearAppGraphqlEnEntorno('production');
 
       const res = await request(app)
@@ -179,8 +180,8 @@ describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en produc
     });
   });
 
-  describe('CA-4: configuración explícita por entorno y ausencia de regresiones', () => {
-    test('CA-4: crearServidorApollo({ produccion: true }) bloquea introspección y permite salud y __typename en NODE_ENV=test', async () => {
+  describe('CA-4: configuraciÃ³n explÃ­cita por entorno y ausencia de regresiones', () => {
+    test('CA-4: crearServidorApollo({ produccion: true }) bloquea introspecciÃ³n y permite salud y __typename en NODE_ENV=test', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: true });
 
       const resIntro = await request(app)
@@ -209,7 +210,7 @@ describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en produc
       expect(resSalud.body.data).toEqual({ salud: 'ok', __typename: 'Query' });
     });
 
-    test('CA-4: crearServidorApollo({ produccion: false }) mantiene la introspección habilitada en desarrollo/test', async () => {
+    test('CA-4: crearServidorApollo({ produccion: false }) mantiene la introspecciÃ³n habilitada en desarrollo/test', async () => {
       const { app } = await conNodeEnv('production', () =>
         crearAppGraphqlConOpciones({ produccion: false }),
       );
@@ -231,11 +232,11 @@ describe('Seguridad GraphQL · Falla 25 (Introspección y landing page en produc
   });
 });
 
-describe('Seguridad GraphQL · Falla 26 (Límite de alias por operación)', () => {
-  const MENSAJE_LIMITE_ALIAS = 'La operación supera el máximo permitido de 5 alias.';
+describe('Seguridad GraphQL Â· Falla 26 (LÃ­mite de alias por operaciÃ³n)', () => {
+  const MENSAJE_LIMITE_ALIAS = 'La operaciÃ³n supera el mÃ¡ximo permitido de 5 alias.';
 
-  describe('CA-1: límite máximo de 5 alias directos por operación', () => {
-    test('CA-1: rechaza una operación con 6 alias en validación con BAD_USER_INPUT', async () => {
+  describe('CA-1: lÃ­mite mÃ¡ximo de 5 alias directos por operaciÃ³n', () => {
+    test('CA-1: rechaza una operaciÃ³n con 6 alias en validaciÃ³n con BAD_USER_INPUT', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: false });
       const campos = Array.from({ length: 6 }, (_, i) => `a${i + 1}: salud`).join(' ');
 
@@ -253,7 +254,7 @@ describe('Seguridad GraphQL · Falla 26 (Límite de alias por operación)', () =
       expect(res.body.errors[0].message).toBe(MENSAJE_LIMITE_ALIAS);
     });
 
-    test('CA-1: rechaza amplificación con 20 alias en una sola petición HTTP', async () => {
+    test('CA-1: rechaza amplificaciÃ³n con 20 alias en una sola peticiÃ³n HTTP', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: false });
       const campos = Array.from({ length: 20 }, (_, i) => `a${i + 1}: salud`).join(' ');
 
@@ -271,7 +272,7 @@ describe('Seguridad GraphQL · Falla 26 (Límite de alias por operación)', () =
       expect(res.body.errors[0].message).toBe(MENSAJE_LIMITE_ALIAS);
     });
 
-    test('CA-1: permite una operación legítima con hasta 5 alias', async () => {
+    test('CA-1: permite una operaciÃ³n legÃ­tima con hasta 5 alias', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: false });
       const campos = Array.from({ length: 5 }, (_, i) => `a${i + 1}: salud`).join(' ');
 
@@ -351,11 +352,11 @@ describe('Seguridad GraphQL · Falla 26 (Límite de alias por operación)', () =
     });
   });
 
-  describe('CA-3: bloqueo de múltiples intentos de Mutation.login en una misma operación', () => {
+  describe('CA-3: bloqueo de mÃºltiples intentos de Mutation.login en una misma operaciÃ³n', () => {
     const MENSAJE_UN_SOLO_LOGIN =
-      'Solo se permite un intento de inicio de sesión por operación.';
+      'Solo se permite un intento de inicio de sesiÃ³n por operaciÃ³n.';
 
-    test('CA-3: rechaza 2 alias de Mutation.login en una misma operación sin invocar usuarios.autenticar', async () => {
+    test('CA-3: rechaza 2 alias de Mutation.login en una misma operaciÃ³n sin invocar usuarios.autenticar', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: false });
       const espiaAutenticar = vi.spyOn(usuarios, 'autenticar').mockResolvedValue(null);
 
@@ -383,7 +384,7 @@ describe('Seguridad GraphQL · Falla 26 (Límite de alias por operación)', () =
       }
     });
 
-    test('CA-3: rechaza múltiples Mutation.login ocultos mediante fragmentos sobre Mutation', async () => {
+    test('CA-3: rechaza mÃºltiples Mutation.login ocultos mediante fragmentos sobre Mutation', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: false });
       const espiaAutenticar = vi.spyOn(usuarios, 'autenticar').mockResolvedValue(null);
 
@@ -419,11 +420,11 @@ describe('Seguridad GraphQL · Falla 26 (Límite de alias por operación)', () =
   });
 });
 
-describe('Seguridad GraphQL · Falla 31 (Sugerencias y mensajes que filtran el esquema en producción)', () => {
-  const MENSAJE_CONSULTA_INVALIDA = 'La consulta GraphQL no es válida.';
+describe('Seguridad GraphQL Â· Falla 31 (Sugerencias y mensajes que filtran el esquema en producciÃ³n)', () => {
+  const MENSAJE_CONSULTA_INVALIDA = 'La consulta GraphQL no es vÃ¡lida.';
 
-  describe('CA-1: oculta sugerencias y detalles del esquema en errores de validación de producción', () => {
-    test('CA-1: oculta sugerencias y nombres reales ante typos en Query y Mutation en producción', async () => {
+  describe('CA-1: oculta sugerencias y detalles del esquema en errores de validaciÃ³n de producciÃ³n', () => {
+    test('CA-1: oculta sugerencias y nombres reales ante typos en Query y Mutation en producciÃ³n', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: true });
 
       const resQuery = await request(app)
@@ -461,7 +462,7 @@ describe('Seguridad GraphQL · Falla 31 (Sugerencias y mensajes que filtran el e
       expect(textoMutation).not.toContain('cambiarRo');
     });
 
-    test('CA-1: oculta sugerencias de argumentos, tipos y enums literales en producción', async () => {
+    test('CA-1: oculta sugerencias de argumentos, tipos y enums literales en producciÃ³n', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: true });
 
       const resArg = await request(app)
@@ -520,8 +521,8 @@ describe('Seguridad GraphQL · Falla 31 (Sugerencias y mensajes que filtran el e
     });
   });
 
-  describe('CA-2: errores controlados de reglas propias, Zod y autorización se conservan en producción', () => {
-    test('CA-2: preserva mensajes en castellano de Falla 25, Falla 26, Zod y autorización en producción', async () => {
+  describe('CA-2: errores controlados de reglas propias, Zod y autorizaciÃ³n se conservan en producciÃ³n', () => {
+    test('CA-2: preserva mensajes en castellano de Falla 25, Falla 26, Zod y autorizaciÃ³n en producciÃ³n', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: true });
 
       const resIntro = await request(app)
@@ -546,7 +547,7 @@ describe('Seguridad GraphQL · Falla 31 (Sugerencias y mensajes que filtran el e
       expect(resAlias.status).toBe(400);
       expect(resAlias.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
       expect(resAlias.body.errors[0].message).toBe(
-        'La operación supera el máximo permitido de 5 alias.',
+        'La operaciÃ³n supera el mÃ¡ximo permitido de 5 alias.',
       );
 
       const resDosLogins = await request(app)
@@ -560,7 +561,7 @@ describe('Seguridad GraphQL · Falla 31 (Sugerencias y mensajes que filtran el e
       expect(resDosLogins.status).toBe(400);
       expect(resDosLogins.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
       expect(resDosLogins.body.errors[0].message).toBe(
-        'Solo se permite un intento de inicio de sesión por operación.',
+        'Solo se permite un intento de inicio de sesiÃ³n por operaciÃ³n.',
       );
 
       const resZod = await request(app)
@@ -584,16 +585,16 @@ describe('Seguridad GraphQL · Falla 31 (Sugerencias y mensajes que filtran el e
       expect(resAuth.status).toBe(200);
       expect(resAuth.body.errors[0].extensions).toEqual({ code: 'UNAUTHENTICATED' });
       expect(resAuth.body.errors[0].message).toBe(
-        'Necesitás iniciar sesión para realizar esta operación.',
+        'NecesitÃ¡s iniciar sesiÃ³n para realizar esta operaciÃ³n.',
       );
     });
   });
 
-  describe('CA-3: errores de coerción de variables en producción tampoco filtran sugerencias ni el esquema', () => {
+  describe('CA-3: errores de coerciÃ³n de variables en producciÃ³n tampoco filtran sugerencias ni el esquema', () => {
     const MENSAJE_VARIABLES_INVALIDAS =
-      'Los parámetros enviados en la operación no son válidos.';
+      'Los parÃ¡metros enviados en la operaciÃ³n no son vÃ¡lidos.';
 
-    test('CA-3: oculta sugerencias Did you mean y detalles del enum Rol ante variables inválidas en producción', async () => {
+    test('CA-3: oculta sugerencias Did you mean y detalles del enum Rol ante variables invÃ¡lidas en producciÃ³n', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: true });
 
       const resEnumVar = await request(app)
@@ -631,7 +632,7 @@ describe('Seguridad GraphQL · Falla 31 (Sugerencias y mensajes que filtran el e
     });
   });
 
-  describe('CA-4: entorno de desarrollo/test conserva sugerencias útiles', () => {
+  describe('CA-4: entorno de desarrollo/test conserva sugerencias Ãºtiles', () => {
     test('CA-4: en desarrollo (produccion: false) se mantienen las sugerencias Did you mean', async () => {
       const { app } = await crearAppGraphqlConOpciones({ produccion: false });
 
@@ -650,7 +651,7 @@ describe('Seguridad GraphQL · Falla 31 (Sugerencias y mensajes que filtran el e
   });
 });
 
-describe('Seguridad GraphQL Falla 29 (Batching de operaciones sin límite)', () => {
+describe('Seguridad GraphQL Falla 29 (Batching de operaciones sin lÃ­mite)', () => {
     const MENSAJE_BATCHING_DESHABILITADO =
     'No se permite enviar m?ltiples operaciones GraphQL en una misma petici?n.';
 
@@ -713,5 +714,33 @@ describe('Seguridad GraphQL Falla 29 (Batching de operaciones sin límite)', () 
       expect(res.body.errors).toBeUndefined();
       expect(res.body.data).toEqual({ salud: 'ok' });
     });
+  });
+});
+
+describe('Seguridad GraphQL — Falla 32 (Tamaño de body sin límite)', () => {
+  test('CA-1: rechaza body JSON mayor a 100kb con 413, mensaje controlado y code PAYLOAD_TOO_LARGE', async () => {
+    const relleno = 'a'.repeat(102401);
+    const body = JSON.stringify({
+      query: 'query Salud { salud }',
+      variables: { relleno },
+    });
+
+    expect(Buffer.byteLength(body, 'utf8')).toBeGreaterThan(102400);
+
+    const res = await request(app)
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .set('Accept', 'application/json')
+      .set('Apollo-Require-Preflight', 'true')
+      .send(body);
+
+    expect(res.status).toBe(413);
+    expect(res.body.data).toBeUndefined();
+    expect(Array.isArray(res.body.errors)).toBe(true);
+    expect(res.body.errors[0].extensions).toEqual({ code: 'PAYLOAD_TOO_LARGE' });
+    expect(res.body.errors[0].message).toBe('La petición supera el tamaño máximo permitido.');
+    expect(JSON.stringify(res.body)).not.toContain('entity.too.large');
+    expect(JSON.stringify(res.body)).not.toContain('stack');
+    expect(JSON.stringify(res.body)).not.toContain(relleno.slice(0, 32));
   });
 });
