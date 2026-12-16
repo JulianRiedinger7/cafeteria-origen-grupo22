@@ -155,6 +155,7 @@ cafeteria-origen/
 | POST | `/api/auth/login` · `/api/auth/logout` · GET `/api/auth/yo` | Sesión |
 | — | `/api/admin/*` | Panel (usuarios, productos, conexión, subida de archivos) |
 | GET | `/api/_diagnostico` | Diagnóstico del servidor |
+ | GET | `/api/csrf-token` | Emite el token CSRF que el cliente GraphQL envía como X-CSRF-Token en POST /graphql |
 
 ### Reglas de negocio
 
