@@ -99,9 +99,23 @@ export function inicializarGraphql(): Promise<express.RequestHandler> {
 
 app.use(
   '/graphql',
-  // TODO (Falla 32): restringir límite de tamaño del body en /graphql (ej. 100kb).
-  express.json({ limit: '1mb' }),
-  (req, res, next) => {
+  express.json({ limit: '100kb' }),
+  (err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction): void => {
+    const error = err as { type?: string; status?: number };
+    if (error?.type === 'entity.too.large' || error?.status === 413) {
+      res.status(413).json({
+        errors: [
+          {
+            message: 'La petición supera el tamaño máximo permitido.',
+            extensions: { code: 'PAYLOAD_TOO_LARGE' },
+          },
+        ],
+      });
+      return;
+    }
+    next(err);
+  },
+  (req: express.Request, res: express.Response, next: express.NextFunction): void => {
     if (
       req.method === 'GET' &&
       typeof req.query.query === 'string' &&
