@@ -71,9 +71,14 @@ const QUERY_VARIEDADES = `
 async function ejecutarGraphql<TDatos>(
   operacion: { operationName: string; query: string; variables?: Record<string, unknown> },
 ): Promise<{ status: number; body: RespuestaGraphql<TDatos> }> {
-  const respuesta = await request(app)
+  const agente = request.agent(app);
+  const csrf = await agente.get('/api/csrf-token');
+  const token = (csrf.body as { token?: string }).token;
+
+  const respuesta = await agente
     .post('/graphql')
     .set('Content-Type', 'application/json')
+    .set('X-CSRF-Token', token as string)
     .send(operacion);
 
   return {

@@ -79,6 +79,21 @@
     });
   }
 
+  function extraerTokenCsrf(json) {
+    if (!esObjetoPlano(json)) return null;
+    var token = json.token;
+    return typeof token === 'string' && token.length > 0 ? token : null;
+  }
+
+  function esCsrfInvalid(res, json) {
+    return (
+      res.status === 403 &&
+      esObjetoPlano(json) &&
+      (json.code === 'CSRF_INVALID' ||
+        json.error === 'Token anti-CSRF inválido o ausente.')
+    );
+  }
+
   function obtenerFetchPorDefecto() {
     if (raiz && typeof raiz.fetch === 'function') {
       return raiz.fetch.bind(raiz);
@@ -95,6 +110,11 @@
       typeof cfg.endpoint === 'string' && cfg.endpoint.trim().length > 0
         ? cfg.endpoint.trim()
         : ENDPOINT_POR_DEFECTO;
+    var endpointCsrf =
+      typeof cfg.csrfEndpoint === 'string' && cfg.csrfEndpoint.trim().length > 0
+        ? cfg.csrfEndpoint.trim()
+        : '/api/csrf-token';
+    var tokenCsrf = '';
 
     function resolverHeadersExtra() {
       if (typeof cfg.headersExtra === 'function') {
@@ -104,7 +124,29 @@
       return esObjetoPlano(cfg.headersExtra) ? cfg.headersExtra : {};
     }
 
-    function ejecutar(operacion, variables) {
+    function obtenerTokenCsrf(fetchActivo) {
+      return Promise.resolve()
+        .then(function () {
+          return fetchActivo(endpointCsrf, {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' },
+          });
+        })
+        .then(function (res) {
+          return res.text().then(function (texto) {
+            var token = extraerTokenCsrf(parsearJsonSeguro(texto));
+            if (!res.ok || !token) return null;
+            tokenCsrf = token;
+            return token;
+          });
+        })
+        .catch(function () {
+          return null;
+        });
+    }
+
+    function ejecutar(operacion, variables, yaReintentado) {
       if (!validarEntrada(operacion, variables)) {
         return Promise.reject(
           new ErrorGraphQL('La operación GraphQL o sus variables no son válidas.', {
@@ -141,6 +183,10 @@
         resolverHeadersExtra(),
       );
 
+      if (tokenCsrf) {
+        headers['X-CSRF-Token'] = tokenCsrf;
+      }
+
       return Promise.resolve()
         .then(function () {
           return fetchActivo(endpoint, {
@@ -161,8 +207,42 @@
           return res.text().then(function (texto) {
             var json = parsearJsonSeguro(texto);
 
+            if (esCsrfInvalid(res, json)) {
+              if (yaReintentado === true) {
+                throw new ErrorGraphQL('Token anti-CSRF inválido o ausente.', {
+                  code: 'CSRF_INVALID',
+                  status: 403,
+                  errores: [],
+                });
+              }
+
+              return obtenerTokenCsrf(fetchActivo).then(function (token) {
+                if (!token) {
+                  throw new ErrorGraphQL('Token anti-CSRF inválido o ausente.', {
+                    code: 'CSRF_INVALID',
+                    status: 403,
+                    errores: [],
+                  });
+                }
+                return ejecutar(operacion, variables, true);
+              });
+            }
+
             if (json && Array.isArray(json.errors) && json.errors.length > 0) {
               throw extraerPrimerError(json.errors, res.status);
+            }
+
+            if (
+              !res.ok &&
+              esObjetoPlano(json) &&
+              typeof json.code === 'string' &&
+              typeof json.error === 'string'
+            ) {
+              throw new ErrorGraphQL(json.error, {
+                code: json.code,
+                status: res.status,
+                errores: [],
+              });
             }
 
             if (!res.ok) {

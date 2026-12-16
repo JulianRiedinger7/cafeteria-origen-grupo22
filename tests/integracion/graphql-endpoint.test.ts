@@ -17,6 +17,12 @@ function crearResMock(): Response {
   } as unknown as Response;
 }
 
+async function obtenerTokenCsrf(agenteHttp: ReturnType<typeof request.agent>): Promise<string> {
+  const res = await agenteHttp.get('/api/csrf-token');
+  const token = (res.body as { token?: string }).token;
+  return typeof token === 'string' ? token : '';
+}
+
 describe('Integración GraphQL · endpoint y contexto', () => {
   afterEach(() => {
     sesiones.clear();
@@ -72,9 +78,12 @@ describe('Integración GraphQL · endpoint y contexto', () => {
 
   describe('CA-1, CA-2, CA-3 y CA-9: endpoint HTTP POST /graphql', () => {
     test('CA-1: POST /graphql ejecuta la operación nombrada Salud y responde 200', async () => {
-      const res = await request(app)
+      const cliente = request.agent(app);
+      const token = await obtenerTokenCsrf(cliente);
+      const res = await cliente
         .post('/graphql')
         .set('Content-Type', 'application/json')
+        .set('X-CSRF-Token', token)
         .send({
           operationName: 'Salud',
           query: 'query Salud { salud }',

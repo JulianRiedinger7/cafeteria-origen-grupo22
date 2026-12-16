@@ -33,6 +33,7 @@ interface ModuloOrigenGraphQL {
   ErrorGraphQL: new (mensaje: string) => InstanciaErrorGraphQL;
   crearCliente: (opciones?: {
     endpoint?: string;
+    csrfEndpoint?: string;
     fetchFn?: typeof fetch;
     headersExtra?: () => Record<string, string>;
   }) => ClienteGraphQL;
@@ -63,12 +64,15 @@ const OP_LOGOUT: OperacionGraphQL = {
 };
 
 function crearClienteConCookies(endpoint: string): ClienteGraphQL {
-  let cookieSid = '';
+  const cookies: Record<string, string> = {};
 
   const fetchConCookies: typeof fetch = async (input, init) => {
     const headers = new Headers(init?.headers);
-    if (cookieSid) {
-      headers.set('Cookie', cookieSid);
+    const cookieHeader = Object.keys(cookies)
+      .map((nombre) => `${nombre}=${cookies[nombre]}`)
+      .join('; ');
+    if (cookieHeader) {
+      headers.set('Cookie', cookieHeader);
     }
 
     const res = await fetch(input, { ...init, headers });
@@ -76,9 +80,14 @@ function crearClienteConCookies(endpoint: string): ClienteGraphQL {
       typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
     for (const cruda of setCookies) {
       const par = cruda.split(';')[0]?.trim() || '';
-      if (par.startsWith('sid=')) {
-        const valor = par.slice(4);
-        cookieSid = valor.length > 0 ? par : '';
+      const separador = par.indexOf('=');
+      if (separador <= 0) continue;
+      const nombre = par.slice(0, separador);
+      const valor = par.slice(separador + 1);
+      if (valor) {
+        cookies[nombre] = valor;
+      } else {
+        delete cookies[nombre];
       }
     }
     return res;
@@ -86,6 +95,7 @@ function crearClienteConCookies(endpoint: string): ClienteGraphQL {
 
   return OrigenGraphQL.crearCliente({
     endpoint,
+    csrfEndpoint: new URL(endpoint).origin + '/api/csrf-token',
     fetchFn: fetchConCookies,
   });
 }

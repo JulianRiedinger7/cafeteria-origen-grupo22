@@ -85,10 +85,15 @@ describe('Seguridad GraphQL · Falla 26 (Rate limit por intento en Mutation.logi
 
   describe('CA-4: bloqueo tras 5 intentos fallidos por cuenta y por IP', () => {
     test('CA-4: bloquea el 6.º intento por POST /graphql con TOO_MANY_REQUESTS sin verificar contraseña', async () => {
+      const cliente = request.agent(app);
+      const csrf = await cliente.get('/api/csrf-token');
+      const token = (csrf.body as { token?: string }).token;
+
       for (let i = 1; i <= 5; i++) {
-        const res = await request(app)
+        const res = await cliente
           .post('/graphql')
           .set('Content-Type', 'application/json')
+          .set('X-CSRF-Token', token as string)
           .send({
             operationName: 'Login',
             query: MUTATION_LOGIN,
@@ -102,9 +107,10 @@ describe('Seguridad GraphQL · Falla 26 (Rate limit por intento en Mutation.logi
 
       const espiaAutenticar = vi.spyOn(usuarios, 'autenticar');
       try {
-        const resBloqueado = await request(app)
+        const resBloqueado = await cliente
           .post('/graphql')
           .set('Content-Type', 'application/json')
+          .set('X-CSRF-Token', token as string)
           .send({
             operationName: 'Login',
             query: MUTATION_LOGIN,

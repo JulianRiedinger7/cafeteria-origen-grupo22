@@ -115,6 +115,7 @@ app.use(
     }
     next(err);
   },
+  verificarCsrf,
   (req: express.Request, res: express.Response, next: express.NextFunction): void => {
     if (
       req.method === 'GET' &&
