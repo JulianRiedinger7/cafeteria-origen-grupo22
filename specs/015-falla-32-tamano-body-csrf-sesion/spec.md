@@ -3,7 +3,7 @@
 - **Rama:** `fix/falla-32-tamano-body-csrf-sesion`
 - **Responsable:** Integrante 2
 - **Revisor:** Integrante 1
-- **Estado:** Borrador
+- **Estado:** Implementado
 
 ## 1. Resumen y objetivo
 
