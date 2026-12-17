@@ -1,0 +1,176 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import * as db from '../../src/db';
+import { inicializarBase } from '../../src/inicializar';
+import type { ContextoGraphQL } from '../../src/graphql/contexto';
+import { crearLoaders } from '../../src/graphql/loaders';
+import { crearServidorApollo } from '../../src/graphql/servidor';
+
+interface PedidoGraphqlPrueba {
+  id: string;
+  estado: 'PENDIENTE' | 'EN_PREPARACION' | 'LISTO' | 'ENTREGADO' | 'CANCELADO';
+  total: number;
+  creadoEn: string;
+  mesa: {
+    id: string;
+    numero: number;
+  } | null;
+  items: Array<{
+    cantidad: number;
+    subtotal: number;
+    producto: {
+      id: string;
+      nombre: string;
+      precio: number;
+    };
+  }>;
+}
+
+function contextoAnonimo(): ContextoGraphQL {
+  return {
+    usuario: null,
+    loaders: crearLoaders(),
+  };
+}
+
+async function obtenerProductoIdPorNombre(nombre: string): Promise<string> {
+  const { rows } = await db.query<{ id: number }>(
+    'SELECT id FROM productos WHERE nombre = $1',
+    [nombre],
+  );
+  if (!rows[0]) {
+    throw new Error(`Producto no encontrado en test: ${nombre}`);
+  }
+  return String(rows[0].id);
+}
+
+async function obtenerMesaIdPorNumero(numero: number): Promise<number> {
+  const { rows } = await db.query<{ id: number }>(
+    'SELECT id FROM mesas WHERE numero = $1',
+    [numero],
+  );
+  if (!rows[0]) {
+    throw new Error(`Mesa no encontrada en test: ${numero}`);
+  }
+  return rows[0].id;
+}
+
+const MUTATION_CREAR_PEDIDO = `
+  mutation CrearPedido($input: NuevoPedidoInput!) {
+    crearPedido(input: $input) {
+      id
+      estado
+      total
+      creadoEn
+      mesa {
+        id
+        numero
+      }
+      items {
+        cantidad
+        subtotal
+        producto {
+          id
+          nombre
+          precio
+        }
+      }
+    }
+  }
+`;
+
+describe('Resolvers · Mutation.crearPedido (F4)', () => {
+  beforeAll(async () => {
+    await inicializarBase();
+  });
+
+  afterAll(async () => {
+    await db.cerrarBase();
+  });
+
+  describe('CA-1: creación con mesaId válido, total calculado por la API y estado PENDIENTE', () => {
+    test('CA-1: crea un pedido con mesaId válido en estado PENDIENTE y total calculado por la API', async () => {
+      const server = crearServidorApollo();
+      const mesa4Id = await obtenerMesaIdPorNumero(4);
+      const espressoId = await obtenerProductoIdPorNombre('Espresso Mediano Colombia'); // 27 * 180 + 2500 = 7360
+      const muffinId = await obtenerProductoIdPorNombre('Muffin de chocolate'); // 2500
+
+      const respuesta = await server.executeOperation<{ crearPedido: PedidoGraphqlPrueba }>(
+        {
+          operationName: 'CrearPedido',
+          query: MUTATION_CREAR_PEDIDO,
+          variables: {
+            input: {
+              mesaId: mesa4Id,
+              items: [
+                { productoId: espressoId, cantidad: 2 },
+                { productoId: muffinId, cantidad: 1 },
+              ],
+            },
+          },
+        },
+        {
+          contextValue: contextoAnonimo(),
+        },
+      );
+
+      expect(respuesta.body.kind).toBe('single');
+      if (respuesta.body.kind === 'single') {
+        expect(respuesta.body.singleResult.errors).toBeUndefined();
+        const pedido = respuesta.body.singleResult.data?.crearPedido;
+        expect(pedido).toBeDefined();
+        if (!pedido) return;
+
+        expect(Number(pedido.id)).toBeGreaterThan(0);
+        expect(pedido.estado).toBe('PENDIENTE');
+        expect(pedido.total).toBe(17220);
+        expect(pedido.mesa).toEqual({ id: String(mesa4Id), numero: 4 });
+        expect(Date.parse(pedido.creadoEn)).not.toBeNaN();
+        expect(pedido.items).toHaveLength(2);
+        expect(pedido.items[0]).toEqual({
+          cantidad: 2,
+          subtotal: 14720,
+          producto: {
+            id: espressoId,
+            nombre: 'Espresso Mediano Colombia',
+            precio: 7360,
+          },
+        });
+        expect(pedido.items[1]).toEqual({
+          cantidad: 1,
+          subtotal: 2500,
+          producto: {
+            id: muffinId,
+            nombre: 'Muffin de chocolate',
+            precio: 2500,
+          },
+        });
+
+        const { rows: filasPedido } = await db.query<{
+          estado: string;
+          mesa_id: number | null;
+          total: string | number;
+        }>('SELECT estado, mesa_id, total FROM pedidos WHERE id = $1', [Number(pedido.id)]);
+        expect(filasPedido).toHaveLength(1);
+        expect(filasPedido[0].estado).toBe('PENDIENTE');
+        expect(filasPedido[0].mesa_id).toBe(mesa4Id);
+        expect(Number(filasPedido[0].total)).toBe(17220);
+
+        const { rows: filasItems } = await db.query<{
+          producto_id: number;
+          cantidad: number;
+          precio_unitario: string | number;
+        }>(
+          'SELECT producto_id, cantidad, precio_unitario FROM pedido_items WHERE pedido_id = $1 ORDER BY id',
+          [Number(pedido.id)],
+        );
+        expect(filasItems).toHaveLength(2);
+        expect(filasItems[0].producto_id).toBe(Number(espressoId));
+        expect(filasItems[0].cantidad).toBe(2);
+        expect(Number(filasItems[0].precio_unitario)).toBe(7360);
+        expect(filasItems[1].producto_id).toBe(Number(muffinId));
+        expect(filasItems[1].cantidad).toBe(1);
+        expect(Number(filasItems[1].precio_unitario)).toBe(2500);
+      }
+    });
+  });
+});
