@@ -216,4 +216,132 @@ describe('Resolvers · Mutation.crearPedido (F4)', () => {
       }
     });
   });
+
+  describe('CA-3: validación Zod en el resolver (BAD_USER_INPUT)', () => {
+    test('CA-3: rechaza items vacío y más de 20 ítems con BAD_USER_INPUT sin insertar pedidos', async () => {
+      const server = crearServidorApollo();
+      const espressoId = await obtenerProductoIdPorNombre('Espresso Pocillo Colombia');
+      const { rows: antes } = await db.query<{ total: string }>(
+        'SELECT COUNT(*)::text AS total FROM pedidos',
+      );
+
+      const casos = [
+        {
+          input: { items: [] },
+          mensaje: 'El pedido debe incluir al menos un ítem.',
+        },
+        {
+          input: {
+            items: Array.from({ length: 21 }, () => ({ productoId: espressoId, cantidad: 1 })),
+          },
+          mensaje: 'El pedido no puede superar los 20 ítems.',
+        },
+      ];
+
+      for (const caso of casos) {
+        const respuesta = await server.executeOperation(
+          {
+            operationName: 'CrearPedido',
+            query: MUTATION_CREAR_PEDIDO,
+            variables: { input: caso.input },
+          },
+          {
+            contextValue: contextoAnonimo(),
+          },
+        );
+
+        expect(respuesta.body.kind).toBe('single');
+        if (respuesta.body.kind === 'single') {
+          expect(respuesta.body.singleResult.data).toBeNull();
+          const err = respuesta.body.singleResult.errors?.[0];
+          expect(err?.extensions?.code).toBe('BAD_USER_INPUT');
+          expect(err?.message).toBe(caso.mensaje);
+        }
+      }
+
+      const { rows: despues } = await db.query<{ total: string }>(
+        'SELECT COUNT(*)::text AS total FROM pedidos',
+      );
+      expect(despues[0].total).toBe(antes[0].total);
+    });
+
+    test('CA-3: rechaza cantidad 0, negativa o mayor a 20 con BAD_USER_INPUT', async () => {
+      const server = crearServidorApollo();
+      const espressoId = await obtenerProductoIdPorNombre('Espresso Pocillo Colombia');
+
+      for (const cantidad of [0, -1, 21]) {
+        const respuesta = await server.executeOperation(
+          {
+            operationName: 'CrearPedido',
+            query: MUTATION_CREAR_PEDIDO,
+            variables: {
+              input: { items: [{ productoId: espressoId, cantidad }] },
+            },
+          },
+          {
+            contextValue: contextoAnonimo(),
+          },
+        );
+
+        expect(respuesta.body.kind).toBe('single');
+        if (respuesta.body.kind === 'single') {
+          expect(respuesta.body.singleResult.data).toBeNull();
+          const err = respuesta.body.singleResult.errors?.[0];
+          expect(err?.extensions?.code).toBe('BAD_USER_INPUT');
+          expect(err?.message).toBe('La cantidad debe ser un número entero entre 1 y 20.');
+        }
+      }
+    });
+
+    test('CA-3: rechaza productoId inválido y mesaId no positivo con BAD_USER_INPUT', async () => {
+      const server = crearServidorApollo();
+      const espressoId = await obtenerProductoIdPorNombre('Espresso Pocillo Colombia');
+
+      for (const productoId of ['', '0', '-2', 'abc']) {
+        const respuesta = await server.executeOperation(
+          {
+            operationName: 'CrearPedido',
+            query: MUTATION_CREAR_PEDIDO,
+            variables: {
+              input: { items: [{ productoId, cantidad: 1 }] },
+            },
+          },
+          {
+            contextValue: contextoAnonimo(),
+          },
+        );
+
+        expect(respuesta.body.kind).toBe('single');
+        if (respuesta.body.kind === 'single') {
+          expect(respuesta.body.singleResult.data).toBeNull();
+          const err = respuesta.body.singleResult.errors?.[0];
+          expect(err?.extensions?.code).toBe('BAD_USER_INPUT');
+          expect(err?.message).toBe('El id del producto debe ser un número entero positivo.');
+        }
+      }
+
+      for (const mesaId of [0, -1]) {
+        const respuesta = await server.executeOperation(
+          {
+            operationName: 'CrearPedido',
+            query: MUTATION_CREAR_PEDIDO,
+            variables: {
+              input: { mesaId, items: [{ productoId: espressoId, cantidad: 1 }] },
+            },
+          },
+          {
+            contextValue: contextoAnonimo(),
+          },
+        );
+
+        expect(respuesta.body.kind).toBe('single');
+        if (respuesta.body.kind === 'single') {
+          expect(respuesta.body.singleResult.data).toBeNull();
+          const err = respuesta.body.singleResult.errors?.[0];
+          expect(err?.extensions?.code).toBe('BAD_USER_INPUT');
+          expect(err?.message).toBe('El id de la mesa debe ser un número entero positivo.');
+        }
+      }
+    });
+  });
 });
