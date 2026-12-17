@@ -1,4 +1,5 @@
 import type { GraphQLResolveInfo } from 'graphql';
+import type { PedidoPadreGraphql } from '../mappers/pedido.mapper';
 import type { ContextoGraphQL } from '../contexto';
 export type Maybe<T> = T | null | undefined;
 export type InputMaybe<T> = T | null | undefined;
@@ -126,6 +127,8 @@ export type Producto = {
 
 export type Query = {
   __typename?: 'Query';
+  /** Obtiene un pedido por su identificador (público: conocer el id alcanza). */
+  pedido?: Maybe<Pedido>;
   /** Obtiene un producto activo del catǭlogo por su identificador. */
   producto: Producto;
   /** Lista productos activos del catǭlogo aplicando filtros opcionales. */
@@ -142,6 +145,11 @@ export type Query = {
   variedades: Array<Scalars['String']['output']>;
   /** Devuelve el usuario autenticado de la sesi��n actual o null si es an��nimo. */
   yo?: Maybe<Usuario>;
+};
+
+
+export type QueryPedidoArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -281,7 +289,7 @@ export type ResolversTypes = {
   Mesa: ResolverTypeWrapper<Mesa>;
   Mutation: ResolverTypeWrapper<Record<PropertyKey, never>>;
   NuevoPedidoInput: NuevoPedidoInput;
-  Pedido: ResolverTypeWrapper<Pedido>;
+  Pedido: ResolverTypeWrapper<PedidoPadreGraphql>;
   Producto: ResolverTypeWrapper<Producto>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
   ReporteOrigen: ResolverTypeWrapper<ReporteOrigen>;
@@ -302,7 +310,7 @@ export type ResolversParentTypes = {
   Mesa: Mesa;
   Mutation: Record<PropertyKey, never>;
   NuevoPedidoInput: NuevoPedidoInput;
-  Pedido: Pedido;
+  Pedido: PedidoPadreGraphql;
   Producto: Producto;
   Query: Record<PropertyKey, never>;
   ReporteOrigen: ReporteOrigen;
@@ -358,6 +366,7 @@ export type ProductoResolvers<ContextType = ContextoGraphQL, ParentType extends 
 };
 
 export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
+  pedido?: Resolver<Maybe<ResolversTypes['Pedido']>, ParentType, ContextType, RequireFields<QueryPedidoArgs, 'id'>>;
   producto?: Resolver<ResolversTypes['Producto'], ParentType, ContextType, RequireFields<QueryProductoArgs, 'id'>>;
   productos?: Resolver<Array<ResolversTypes['Producto']>, ParentType, ContextType, Partial<QueryProductosArgs>>;
   reportePorOrigen?: Resolver<Array<ResolversTypes['ReporteOrigen']>, ParentType, ContextType, Partial<QueryReportePorOrigenArgs>>;

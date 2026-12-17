@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import * as catalogo from '../../services/catalogo.service';
 import * as comentarios from '../../services/comentarios.service';
+import * as pedidos from '../../services/pedidos.service';
 import * as reportes from '../../services/reportes.service';
 import * as usuarios from '../../services/usuarios.service';
 import {
   TipoProducto as TipoProductoGraphql,
   type Resolvers,
 } from '../generados/resolvers-types';
+import { mapearPedidoGraphql } from '../mappers/pedido.mapper';
 import {
   mapearProductoGraphql,
   tipoProductoGraphqlADb,
@@ -82,6 +84,12 @@ export const queryResolvers: Pick<Resolvers, 'Query'> = {
         throw errorNoEncontrado('Producto no encontrado.');
       }
       return mapearProductoGraphql(producto);
+    },
+
+    pedido: async (_parent, args) => {
+      const pedido = await pedidos.obtenerPedidoPorId(Number(args.id));
+      if (!pedido) return null;
+      return mapearPedidoGraphql(pedido);
     },
 
     variedades: async () => {
