@@ -133,7 +133,7 @@ export interface CrearPedidoItemInput {
 }
 
 export interface CrearPedidoInput {
-  mesaId: number;
+  mesaId: number | null;
   items: CrearPedidoItemInput[];
 }
 
@@ -154,13 +154,16 @@ export interface PedidoDetalle {
  * exclusivamente desde `calcularPrecio()` en estado inicial `PENDIENTE`.
  */
 export async function crearPedido({ mesaId, items }: CrearPedidoInput): Promise<PedidoDetalle> {
-  const { rows: mesas } = await db.query<Mesa>(
-    'SELECT id, numero FROM mesas WHERE id = $1',
-    [mesaId],
-  );
-  const mesa = mesas[0];
-  if (!mesa) {
-    throw new Error('Mesa no encontrada.');
+  let mesa: Mesa | null = null;
+  if (mesaId !== null) {
+    const { rows: mesas } = await db.query<Mesa>(
+      'SELECT id, numero FROM mesas WHERE id = $1',
+      [mesaId],
+    );
+    if (!mesas[0]) {
+      throw new Error('Mesa no encontrada.');
+    }
+    mesa = mesas[0];
   }
 
   const idsProductos = Array.from(new Set(items.map((i) => i.productoId)));
@@ -206,7 +209,7 @@ export async function crearPedido({ mesaId, items }: CrearPedidoInput): Promise<
     `INSERT INTO pedidos (mesa, mesa_id, cliente, estado, total)
      VALUES ($1, $2, NULL, 'PENDIENTE', $3)
      RETURNING *`,
-    [String(mesa.numero), mesa.id, total],
+    [mesa ? String(mesa.numero) : null, mesa ? mesa.id : null, total],
   );
   const pedido = pedidosInsertados[0];
 

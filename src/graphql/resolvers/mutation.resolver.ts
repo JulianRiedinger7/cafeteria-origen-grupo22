@@ -162,11 +162,8 @@ export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
     },
 
     crearPedido: async (_parent, args) => {
-      if (args.input.mesaId == null) {
-        throw new Error('mesaId requerido en CA-1');
-      }
       const creado = await pedidos.crearPedido({
-        mesaId: args.input.mesaId,
+        mesaId: args.input.mesaId ?? null,
         items: args.input.items.map((item) => ({
           productoId: Number(item.productoId),
           cantidad: item.cantidad,
