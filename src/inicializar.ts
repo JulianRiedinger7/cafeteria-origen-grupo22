@@ -128,12 +128,9 @@ export async function inicializarBase(): Promise<void> {
 
 /** [TEST] Limpia datos de negocio para dejar la base en estado conocido. */
 export async function resetearDatosPrueba(): Promise<void> {
-  await db.query('DELETE FROM pedido_items');
-  await db.query('DELETE FROM pedidos');
-  await db.query('DELETE FROM comentarios');
-  await db.query('DELETE FROM mesas');
-  await db.query('DELETE FROM productos');
-  await db.query('DELETE FROM usuarios');
+  await db.query('RESET ROLE');
+  await db.query('TRUNCATE TABLE pedido_items, pedidos, comentarios, mesas, productos, usuarios RESTART IDENTITY CASCADE');
+  await db.query('SET ROLE origen_app');
 }
 
 /** [TEST] Restaura datos iniciales deterministas para pruebas. */
