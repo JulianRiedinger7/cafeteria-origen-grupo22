@@ -26,8 +26,8 @@ function crearNodo(tag = 'div'): NodoFalso {
     removeChild(n) { this.children = this.children.filter((x) => x !== n); this.firstChild = this.children[0] ?? null; return n; },
     replaceChildren(...ns) { this.children = [...ns]; this.firstChild = this.children[0] ?? null; this.textContent = ''; },
     insertAdjacentHTML() { /* legacy */ },
-    setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); if (k.startsWith('data-')) this.dataset[k.slice(5)] = String(v); },
-    getAttribute(k) { if (k === 'id') return this.id || null; if (k.startsWith('data-')) return this.dataset[k.slice(5)] ?? null; return this.attrs[k] ?? null; },
+    setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); if (k === 'class') this.className = String(v); if (k.startsWith('data-')) this.dataset[k.slice(5)] = String(v); },
+    getAttribute(k) { if (k === 'id') return this.id || null; if (k === 'class') return this.className; if (k.startsWith('data-')) return this.dataset[k.slice(5)] ?? null; return this.attrs[k] ?? null; },
     addEventListener(t, fn) { (this.listeners[t] ??= []).push(fn); },
     dispatchEvent(ev) { const list = this.listeners[ev.type] ?? []; for (const fn of list) fn({ ...ev, target: ev.target ?? this }); return true; },
     querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; },
@@ -45,6 +45,12 @@ function crearNodo(tag = 'div'): NodoFalso {
     },
     closest(sel) { if (sel.startsWith('.')) return this.className.split(/\s+/).includes(sel.slice(1)) ? this : null; if (sel.startsWith('#')) return this.id === sel.slice(1) ? this : null; return null; },
     reset() { this.value = ''; },
+  };
+  (nodo as unknown as { classList: { add: (c: string) => void; remove: (c: string) => void; contains: (c: string) => boolean; toggle: (c: string) => void } }).classList = {
+    add(c: string) { if (!nodo.className.split(/\s+/).includes(c)) nodo.className = (nodo.className ? nodo.className + ' ' : '') + c; },
+    remove(c: string) { nodo.className = nodo.className.split(/\s+/).filter((x) => x && x !== c).join(' '); },
+    contains(c: string) { return nodo.className.split(/\s+/).includes(c); },
+    toggle(c: string) { if (this.contains(c)) this.remove(c); else this.add(c); },
   };
   return nodo;
 }
@@ -64,7 +70,7 @@ describe('app.js migración GraphQL - CA-1', () => {
   test('CA-1: enviar pedido usa CrearPedido GraphQL con input {mesaId, items} y no llama POST /api/pedidos', async () => {
     const codigo = fs.readFileSync(RUTA_APP_JS, 'utf8');
     const { doc, porId } = crearDocumento();
-    const ejecutar = vi.fn(async (op: { operationName: string }) => {
+    const ejecutar = vi.fn(async (op: { operationName: string }, _variables: { input: { mesaId: number | null; items: Array<{ productoId: string; cantidad: number }> } }) => {
       if (op.operationName === 'DatosCatalogo') return { productos: [{ id: '1', nombre: 'Espresso', tipo: 'ESPRESSO', variedad: 'Colombia', precio: 2500, descripcion: 'x', tamano: 'Mediano', gramos: 18, precioBase: 2500, precioPorGramo: 140, activo: true }], variedades: ['Colombia'] };
       if (op.operationName === 'CrearPedido') return { crearPedido: { id: '99', estado: 'PENDIENTE', total: 5000, creadoEn: '2026-01-01', mesa: { id: '4', numero: 4 }, items: [{ cantidad: 2, subtotal: 5000, producto: { id: '1', nombre: 'Espresso', precio: 2500 } }] } };
       if (op.operationName === 'Resenas') return { resenias: [] };
@@ -117,7 +123,7 @@ describe('app.js migración GraphQL - CA-2', () => {
   test('CA-2: carga catálogo con operación DatosCatalogo (productos+variedades) por variables y sin REST /api/productos', async () => {
     const codigo = fs.readFileSync(RUTA_APP_JS, 'utf8');
     const { doc, porId, chips } = crearDocumento({ chips: [{ tipo: '', activo: true }, { tipo: 'espresso' }, { tipo: 'filtrado' }, { tipo: 'pasteleria' }] });
-    const ejecutar = vi.fn(async (op: { operationName: string; query?: string }) => {
+    const ejecutar = vi.fn(async (op: { operationName: string; query?: string }, _variables: Record<string, unknown>) => {
       if (op.operationName === 'DatosCatalogo') return { productos: [{ id: '1', nombre: 'Espresso', tipo: 'ESPRESSO', variedad: 'Colombia', precio: 2500, descripcion: 'desc', tamano: 'Mediano', gramos: 18, precioBase: 2500, precioPorGramo: 140, activo: true }], variedades: ['Brasil', 'Colombia', 'Etiopía'] };
       if (op.operationName === 'Resenas') return { resenias: [] };
       return {};

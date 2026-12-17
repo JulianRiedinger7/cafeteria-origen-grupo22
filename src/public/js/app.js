@@ -74,23 +74,67 @@
   }
 
   /* ------------------------------------------------------------- catálogo */
-  function urlCatalogo() {
+  var DATOS_CATALOGO_QUERY = {
+    operationName: 'DatosCatalogo',
+    query: 'query DatosCatalogo($tipo: TipoProducto, $variedad: String, $q: String) { productos(tipo: $tipo, variedad: $variedad, q: $q) { id nombre tipo variedad precio descripcion } variedades }',
+  };
+
+  function tipoAGraphql(tipo) {
+    var mapa = { espresso: 'ESPRESSO', filtrado: 'FILTRADO', pasteleria: 'PASTELERIA' };
+    return mapa[tipo] || null;
+  }
+
+  function poblarVariedades(variedades) {
+    var select = $('#filtro-variedad');
+    if (!select) return;
+    var actual = select.value;
+    select.textContent = '';
+    var optTodos = crearNodo('option', null, 'Todos los or?genes');
+    optTodos.setAttribute('value', '');
+    select.appendChild(optTodos);
+    (variedades || []).forEach(function (v) {
+      var opt = crearNodo('option', null, v);
+      opt.setAttribute('value', v);
+      select.appendChild(opt);
+    });
+    select.value = actual;
+  }
+
+  function urlCatalogoFallback() {
     var params = new URLSearchParams();
     if (estado.tipo) params.set('tipo', estado.tipo);
     if (estado.variedad) params.set('variedad', estado.variedad);
     if (estado.q) params.set('q', estado.q);
-    var s = params.toString();
-    return '/productos' + (s ? '?' + s : '');
+    var st = params.toString();
+    return '/productos' + (st ? '?' + st : '');
   }
 
   function cargarProductos() {
-    return api(urlCatalogo()).then(function (resp) {
-      if (!resp.ok) {
-        renderErrorProductos(resp.data && resp.data.error);
-        return;
-      }
-      renderProductos(resp.data.productos);
-      renderResultado(resp.data.filtros, resp.data.total);
+    var variables = {
+      tipo: tipoAGraphql(estado.tipo),
+      variedad: estado.variedad || null,
+      q: estado.q || null,
+    };
+
+    if (!graphqlCliente || typeof graphqlCliente.ejecutar !== 'function') {
+      return api(urlCatalogoFallback()).then(function (resp) {
+        if (!resp.ok) {
+          renderErrorProductos(resp.data && resp.data.error);
+          return;
+        }
+        renderProductos(resp.data.productos);
+        renderResultado(resp.data.filtros, resp.data.total);
+      });
+    }
+
+    return graphqlCliente.ejecutar(DATOS_CATALOGO_QUERY, variables).then(function (data) {
+      var productos = (data && data.productos) || [];
+      var variedades = (data && data.variedades) || [];
+      poblarVariedades(variedades);
+      renderProductos(productos);
+      renderResultado({ q: estado.q || '' }, productos.length);
+    }).catch(function (err) {
+      renderErrorProductos(err && err.message ? err.message : 'error desconocido');
     });
   }
 
@@ -423,17 +467,7 @@
     $('#form-resena').addEventListener('submit', enviarReseña);
 
     // Carga inicial
-    api(urlCatalogo()).then(function (resp) {
-      if (resp.ok) {
-        (resp.data.productos || []).forEach(function (p) {
-          window.__productos[p.id] = p;
-        });
-        renderProductos(resp.data.productos);
-        renderResultado(resp.data.filtros, resp.data.total);
-      } else {
-        renderErrorProductos(resp.data.error);
-      }
-    });
+    cargarProductos();
     cargarReseñas();
     renderCarrito();
     window.OrigenCsrf.obtenerToken(false);
