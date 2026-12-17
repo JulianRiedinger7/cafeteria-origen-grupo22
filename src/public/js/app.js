@@ -33,15 +33,6 @@
       .replace(/'/g, '&#39;');
   }
 
-  function raw(valor) {
-    return escaparHtml(valor);
-  }
-
-  function setHtml(el, html) {
-    while (el.firstChild) el.removeChild(el.firstChild);
-    el.insertAdjacentHTML('afterbegin', html);
-  }
-
   function postJSON(url, cuerpo) {
     return api(url, {
       method: 'POST',
@@ -242,65 +233,56 @@
     var total = 0;
 
     if (estado.carrito.length === 0) {
-      setHtml(cont, '<p class="empty">El carrito está vacío.</p>');
-      lista.textContent = '';
+      cont.replaceChildren(crearNodo('p', 'empty', 'El carrito est? vac?o.'));
+      lista.replaceChildren();
       $('#resumen-total').textContent = money(0);
       return;
     }
 
-    setHtml(cont, estado.carrito
-      .map(function (item, i) {
-        var subtotal = item.precio * item.cantidad;
-        total += subtotal;
-        return (
-          '' +
-          '<div class="cart-item">' +
-          '  <div>' +
-          '    <div class="cart-item-name">' +
-          raw(item.nombre) +
-          '</div>' +
-          '    <div class="cart-item-meta">' +
-          money(item.precio) +
-          ' c/u</div>' +
-          '  </div>' +
-          '  <div class="qty-control">' +
-          '    <button type="button" data-acc="menos" data-i="' +
-          i +
-          '">&minus;</button>' +
-          '    <span>' +
-          item.cantidad +
-          '</span>' +
-          '    <button type="button" data-acc="mas" data-i="' +
-          i +
-          '">+</button>' +
-          '  </div>' +
-          '  <div>' +
-          '    <div class="cart-item-price">' +
-          money(subtotal) +
-          '</div>' +
-          '    <button type="button" class="link-danger" data-acc="quitar" data-i="' +
-          i +
-          '">Quitar</button>' +
-          '  </div>' +
-          '</div>'
-        );
-      })
-      .join(''));
+    var fragCarrito = document.createDocumentFragment();
+    var fragResumen = document.createDocumentFragment();
+    estado.carrito.forEach(function (item, i) {
+      var subtotal = item.precio * item.cantidad;
+      total += subtotal;
 
-    setHtml(lista, estado.carrito
-      .map(function (item) {
-        return (
-          '<li><span>' +
-          raw(item.nombre) +
-          ' × ' +
-          item.cantidad +
-          '</span><span>' +
-          money(item.precio * item.cantidad) +
-          '</span></li>'
-        );
-      })
-      .join(''));
+      var row = crearNodo('div', 'cart-item');
+      var info = crearNodo('div');
+      info.appendChild(crearNodo('div', 'cart-item-name', item.nombre));
+      info.appendChild(crearNodo('div', 'cart-item-meta', money(item.precio) + ' c/u'));
+      row.appendChild(info);
 
+      var qty = crearNodo('div', 'qty-control');
+      var btnMenos = crearNodo('button', null, '-');
+      btnMenos.setAttribute('type', 'button');
+      btnMenos.setAttribute('data-acc', 'menos');
+      btnMenos.setAttribute('data-i', String(i));
+      var cant = crearNodo('span', null, String(item.cantidad));
+      var btnMas = crearNodo('button', null, '+');
+      btnMas.setAttribute('type', 'button');
+      btnMas.setAttribute('data-acc', 'mas');
+      btnMas.setAttribute('data-i', String(i));
+      qty.append(btnMenos, cant, btnMas);
+      row.appendChild(qty);
+
+      var lado = crearNodo('div');
+      lado.appendChild(crearNodo('div', 'cart-item-price', money(subtotal)));
+      var btnQuitar = crearNodo('button', 'link-danger', 'Quitar');
+      btnQuitar.setAttribute('type', 'button');
+      btnQuitar.setAttribute('data-acc', 'quitar');
+      btnQuitar.setAttribute('data-i', String(i));
+      lado.appendChild(btnQuitar);
+      row.appendChild(lado);
+
+      fragCarrito.appendChild(row);
+
+      var li = document.createElement('li');
+      li.appendChild(crearNodo('span', null, String(item.nombre) + ' ? ' + String(item.cantidad)));
+      li.appendChild(crearNodo('span', null, money(subtotal)));
+      fragResumen.appendChild(li);
+    });
+
+    cont.replaceChildren(fragCarrito);
+    lista.replaceChildren(fragResumen);
     $('#resumen-total').textContent = money(total);
   }
 
@@ -383,7 +365,7 @@
 
     return promesa.then(function (resp) {
       if (!resp.ok || !resp.comentarios || resp.comentarios.length === 0) {
-        setHtml(cont, '<p class="empty">Todav?a no hay rese?as. ?S? el primero!</p>');
+        cont.replaceChildren(crearNodo('p', 'empty', 'Todav?a no hay rese?as. ?S? el primero!'));
         return;
       }
       cont.replaceChildren();
