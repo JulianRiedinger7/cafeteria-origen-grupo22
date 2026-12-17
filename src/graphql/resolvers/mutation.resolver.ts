@@ -72,6 +72,31 @@ const esquemaIdResena = z.object({
     .positive('El id de la reseña debe ser un número entero positivo.'),
 });
 
+export const esquemaItemPedidoInput = z.object({
+  productoId: z
+    .string({ error: 'El id del producto debe ser un número entero positivo.' })
+    .trim()
+    .regex(/^[1-9]\d*$/, 'El id del producto debe ser un número entero positivo.')
+    .transform((valor) => Number(valor)),
+  cantidad: z
+    .number({ error: 'La cantidad debe ser un número entero entre 1 y 20.' })
+    .int('La cantidad debe ser un número entero entre 1 y 20.')
+    .min(1, 'La cantidad debe ser un número entero entre 1 y 20.')
+    .max(20, 'La cantidad debe ser un número entero entre 1 y 20.'),
+});
+
+export const esquemaNuevoPedidoInput = z.object({
+  mesaId: z
+    .number({ error: 'El id de la mesa debe ser un número entero positivo.' })
+    .int('El id de la mesa debe ser un número entero positivo.')
+    .positive('El id de la mesa debe ser un número entero positivo.')
+    .nullish(),
+  items: z
+    .array(esquemaItemPedidoInput)
+    .min(1, 'El pedido debe incluir al menos un ítem.')
+    .max(20, 'El pedido no puede superar los 20 ítems.'),
+});
+
 function extraerIpCliente(req?: Request): string | undefined {
   if (!req) return undefined;
   return req.ip || req.socket?.remoteAddress || undefined;
@@ -162,12 +187,10 @@ export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
     },
 
     crearPedido: async (_parent, args) => {
+      const entrada = validarConZod(esquemaNuevoPedidoInput, args.input);
       const creado = await pedidos.crearPedido({
-        mesaId: args.input.mesaId ?? null,
-        items: args.input.items.map((item) => ({
-          productoId: Number(item.productoId),
-          cantidad: item.cantidad,
-        })),
+        mesaId: entrada.mesaId ?? null,
+        items: entrada.items,
       });
       return mapearPedidoGraphql(creado);
     },
