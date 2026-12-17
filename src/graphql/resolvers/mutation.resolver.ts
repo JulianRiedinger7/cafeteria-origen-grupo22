@@ -4,10 +4,12 @@ import { crearSesion, destruirSesion } from '../../middleware/sesion';
 import { resetearDatosPrueba, sembrarDatosPrueba } from '../../inicializar';
 import * as comentarios from '../../services/comentarios.service';
 import * as conexion from '../../services/conexion.service';
+import * as pedidos from '../../services/pedidos.service';
 import * as rateLimitLogin from '../../services/rate-limit-login.service';
 import * as usuarios from '../../services/usuarios.service';
 import type { UsuarioSesion } from '../../tipos';
 import type { Resolvers } from '../generados/resolvers-types';
+import { mapearPedidoGraphql } from '../mappers/pedido.mapper';
 import { mapearResenaGraphql } from '../mappers/resena.mapper';
 import { mapearUsuarioGraphql, rolGraphqlADb } from '../mappers/usuario.mapper';
 import {
@@ -157,6 +159,20 @@ export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
         throw errorNoEncontrado('Reseña no encontrada.');
       }
       return mapearResenaGraphql(eliminada);
+    },
+
+    crearPedido: async (_parent, args) => {
+      if (args.input.mesaId == null) {
+        throw new Error('mesaId requerido en CA-1');
+      }
+      const creado = await pedidos.crearPedido({
+        mesaId: args.input.mesaId,
+        items: args.input.items.map((item) => ({
+          productoId: Number(item.productoId),
+          cantidad: item.cantidad,
+        })),
+      });
+      return mapearPedidoGraphql(creado);
     },
 
     resetear: async () => {

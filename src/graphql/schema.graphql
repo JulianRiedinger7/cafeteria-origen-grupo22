@@ -53,6 +53,44 @@ type Resena {
   creadoEn: String!
 }
 
+enum EstadoPedido {
+  PENDIENTE
+  EN_PREPARACION
+  LISTO
+  ENTREGADO
+  CANCELADO
+}
+
+type Mesa {
+  id: ID!
+  numero: Int!
+}
+
+type ItemPedido {
+  producto: Producto!
+  cantidad: Int!
+  subtotal: Int!
+}
+
+type Pedido {
+  id: ID!
+  mesa: Mesa
+  estado: EstadoPedido!
+  items: [ItemPedido!]!
+  total: Int!
+  creadoEn: String!
+}
+
+input ItemPedidoInput {
+  productoId: ID!
+  cantidad: Int!
+}
+
+input NuevoPedidoInput {
+  mesaId: Int
+  items: [ItemPedidoInput!]!
+}
+
 type Query {
   """Verifica que el endpoint GraphQL estǸ operativo."""
   salud: String!
@@ -97,6 +135,9 @@ type Mutation {
 
   """Elimina una reseña por id (solo ADMIN)."""
   eliminarResena(id: ID!): Resena!
+
+  """Crea un pedido nuevo con estado inicial PENDIENTE y total calculado por el servidor."""
+  crearPedido(input: NuevoPedidoInput!): Pedido!
 
   """[TEST] Elimina datos de negocio para dejar la base en estado limpio."""
   resetear: Boolean!
