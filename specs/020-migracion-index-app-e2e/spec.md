@@ -3,7 +3,7 @@
 - **Rama:** `feat/020-migracion-index-app-e2e` (desde `dev`)
 - **Responsable:** Integrante 2
 - **Revisor:** Equipo (revisión en PR hacia `dev`)
-- **Estado:** Borrador
+- **Estado:** Incorporado
 
 ## 1. Resumen y objetivo
 

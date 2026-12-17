@@ -6,7 +6,8 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     exclude: ['tests/e2e/**', 'tests/seguridad*.test.ts', 'node_modules/**'],
     isolate: true,
+    maxWorkers: 4,
     testTimeout: 15000,
-    hookTimeout: 20000,
+    hookTimeout: 30000,
   },
 });

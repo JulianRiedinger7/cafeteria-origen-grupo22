@@ -11,7 +11,7 @@ interface NodoFalso {
   children: NodoFalso[]; attrs: Record<string, string>; dataset: Record<string, string>;
   listeners: Record<string, Array<(ev: unknown) => unknown | Promise<unknown>>>; firstChild: NodoFalso | null;
   appendChild: (n: NodoFalso) => NodoFalso; removeChild: (n: NodoFalso) => NodoFalso;
-  replaceChildren: (...n: NodoFalso[]) => void; insertAdjacentHTML: (_p: string, h: string) => void;
+  replaceChildren: (...n: NodoFalso[]) => void; append: (...n: Array<NodoFalso | string>) => void; insertAdjacentHTML: (_p: string, h: string) => void;
   setAttribute: (k: string, v: string) => void; getAttribute: (k: string) => string | null;
   addEventListener: (t: string, fn: (ev: unknown) => unknown) => void;
   dispatchEvent: (ev: { type: string; preventDefault?: () => void; target?: unknown }) => unknown;
@@ -20,7 +20,7 @@ interface NodoFalso {
 }
 function crearNodo(tag = 'div'): NodoFalso {
   const nodo: NodoFalso = {
-    tagName: tag.toUpperCase(), id: '', className: '', _text: '', value: '', hidden: false,
+    tagName: tag.toUpperCase(), id: '', className: '', value: '', hidden: false,
     children: [], attrs: {}, dataset: {}, listeners: {}, firstChild: null,
     get textContent() { if (this.children.length === 0) return (this as unknown as { _text: string })._text; return this.children.map((c: NodoFalso) => c.textContent).join(''); },
     set textContent(v: string) { (this as unknown as { _text: string })._text = v; this.children = []; this.firstChild = null; },
@@ -300,7 +300,7 @@ describe('app.js migraci?n GraphQL - CA-4', () => {
 
     const crearCalls = ejecutar.mock.calls.filter((c: unknown[]) => (c[0] as { operationName?: string }).operationName === 'CrearResena');
     expect(crearCalls).toHaveLength(1);
-    expect(crearCalls[0][1]).toEqual({ autor: 'Luis', texto: 'Buen caf?', calificacion: 4 });
+    expect((crearCalls[0] as unknown[] | undefined)?.[1]).toEqual({ autor: 'Luis', texto: 'Buen caf?', calificacion: 4 });
     const restComentarios = apiRest.mock.calls.filter((c: unknown[]) => String(c[0]).includes('/comentarios'));
     expect(restComentarios, 'no debe llamar REST /comentarios').toHaveLength(0);
     const resenasCalls = ejecutar.mock.calls.filter((c: unknown[]) => (c[0] as { operationName?: string }).operationName === 'Resenas');
@@ -364,3 +364,6 @@ describe('app.js migraci?n GraphQL - CA-5', () => {
     expect(fb.textContent).toContain(xss);
   });
 });
+
+
+
