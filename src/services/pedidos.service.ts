@@ -1,6 +1,6 @@
 import * as db from '../db';
 import { calcularPrecio } from '../catalogo';
-import type { Pedido, PedidoConItems, PedidoItem, Producto } from '../tipos';
+import type { Mesa, Pedido, PedidoConItems, PedidoItem, Producto, ProductoConPrecio } from '../tipos';
 
 /** Un renglón del pedido, tal como llega en el cuerpo de la petición. */
 export interface ItemPedido {
@@ -125,4 +125,112 @@ export async function cambiarEstado(id: Id, estado: string): Promise<Pedido | nu
     [estado, id]
   );
   return rows[0] || null;
+}
+
+export interface CrearPedidoItemInput {
+  productoId: number;
+  cantidad: number;
+}
+
+export interface CrearPedidoInput {
+  mesaId: number | null;
+  items: CrearPedidoItemInput[];
+}
+
+export interface ItemPedidoDetalle {
+  producto: ProductoConPrecio;
+  cantidad: number;
+  subtotal: number;
+}
+
+export interface PedidoDetalle {
+  pedido: Pedido;
+  mesa: Mesa | null;
+  items: ItemPedidoDetalle[];
+}
+
+/** Error de dominio cuando una entrada referenciada (mesa/producto) no es válida. */
+export class ErrorEntradaPedido extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = 'ErrorEntradaPedido';
+  }
+}
+
+/**
+ * Crea un pedido nuevo para la API GraphQL (F4), calculando precios y total
+ * exclusivamente desde `calcularPrecio()` en estado inicial `PENDIENTE`.
+ */
+export async function crearPedido({ mesaId, items }: CrearPedidoInput): Promise<PedidoDetalle> {
+  let mesa: Mesa | null = null;
+  if (mesaId !== null) {
+    const { rows: mesas } = await db.query<Mesa>(
+      'SELECT id, numero FROM mesas WHERE id = $1',
+      [mesaId],
+    );
+    if (!mesas[0]) {
+      throw new ErrorEntradaPedido('La mesa indicada no existe.');
+    }
+    mesa = mesas[0];
+  }
+
+  const idsProductos = Array.from(new Set(items.map((i) => i.productoId)));
+  const { rows: filasProductos } = await db.query<Producto>(
+    'SELECT * FROM productos WHERE id = ANY($1::int[]) AND activo = true',
+    [idsProductos],
+  );
+
+  const productosPorId = new Map<number, ProductoConPrecio>();
+  for (const fila of filasProductos) {
+    productosPorId.set(fila.id, {
+      ...fila,
+      precio: calcularPrecio(fila),
+    });
+  }
+
+  const itemsDetalle: ItemPedidoDetalle[] = [];
+  const productosIdsInsert: number[] = [];
+  const cantidadesInsert: number[] = [];
+  const preciosInsert: number[] = [];
+  let total = 0;
+
+  for (const item of items) {
+    const producto = productosPorId.get(item.productoId);
+    if (!producto) {
+      throw new ErrorEntradaPedido('Uno o más productos no existen o no están disponibles.');
+    }
+    const precioUnitario = Math.round(producto.precio);
+    const subtotal = precioUnitario * item.cantidad;
+    total += subtotal;
+
+    itemsDetalle.push({
+      producto,
+      cantidad: item.cantidad,
+      subtotal,
+    });
+    productosIdsInsert.push(producto.id);
+    cantidadesInsert.push(item.cantidad);
+    preciosInsert.push(precioUnitario);
+  }
+
+  const { rows: pedidosInsertados } = await db.query<Pedido>(
+    `INSERT INTO pedidos (mesa, mesa_id, cliente, estado, total)
+     VALUES ($1, $2, NULL, 'PENDIENTE', $3)
+     RETURNING *`,
+    [mesa ? String(mesa.numero) : null, mesa ? mesa.id : null, total],
+  );
+  const pedido = pedidosInsertados[0];
+
+  const pedidoIdsInsert = itemsDetalle.map(() => pedido.id);
+  await db.query(
+    `INSERT INTO pedido_items (pedido_id, producto_id, cantidad, precio_unitario)
+     SELECT * FROM UNNEST($1::int[], $2::int[], $3::int[], $4::numeric[])`,
+    [pedidoIdsInsert, productosIdsInsert, cantidadesInsert, preciosInsert],
+  );
+
+  return {
+    pedido,
+    mesa,
+    items: itemsDetalle,
+  };
 }

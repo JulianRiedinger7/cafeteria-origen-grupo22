@@ -4,14 +4,17 @@ import { crearSesion, destruirSesion } from '../../middleware/sesion';
 import { resetearDatosPrueba, sembrarDatosPrueba } from '../../inicializar';
 import * as comentarios from '../../services/comentarios.service';
 import * as conexion from '../../services/conexion.service';
+import * as pedidos from '../../services/pedidos.service';
 import * as rateLimitLogin from '../../services/rate-limit-login.service';
 import * as usuarios from '../../services/usuarios.service';
 import type { UsuarioSesion } from '../../tipos';
 import type { Resolvers } from '../generados/resolvers-types';
+import { mapearPedidoGraphql } from '../mappers/pedido.mapper';
 import { mapearResenaGraphql } from '../mappers/resena.mapper';
 import { mapearUsuarioGraphql, rolGraphqlADb } from '../mappers/usuario.mapper';
 import {
   errorDemasiadasPeticiones,
+  errorEntradaInvalida,
   errorNoAutenticado,
   errorNoEncontrado,
   errorProhibido,
@@ -68,6 +71,31 @@ const esquemaIdResena = z.object({
     .number({ error: 'El id de la reseña debe ser un número entero positivo.' })
     .int('El id de la reseña debe ser un número entero positivo.')
     .positive('El id de la reseña debe ser un número entero positivo.'),
+});
+
+export const esquemaItemPedidoInput = z.object({
+  productoId: z
+    .string({ error: 'El id del producto debe ser un número entero positivo.' })
+    .trim()
+    .regex(/^[1-9]\d*$/, 'El id del producto debe ser un número entero positivo.')
+    .transform((valor) => Number(valor)),
+  cantidad: z
+    .number({ error: 'La cantidad debe ser un número entero entre 1 y 20.' })
+    .int('La cantidad debe ser un número entero entre 1 y 20.')
+    .min(1, 'La cantidad debe ser un número entero entre 1 y 20.')
+    .max(20, 'La cantidad debe ser un número entero entre 1 y 20.'),
+});
+
+export const esquemaNuevoPedidoInput = z.object({
+  mesaId: z
+    .number({ error: 'El id de la mesa debe ser un número entero positivo.' })
+    .int('El id de la mesa debe ser un número entero positivo.')
+    .positive('El id de la mesa debe ser un número entero positivo.')
+    .nullish(),
+  items: z
+    .array(esquemaItemPedidoInput)
+    .min(1, 'El pedido debe incluir al menos un ítem.')
+    .max(20, 'El pedido no puede superar los 20 ítems.'),
 });
 
 function extraerIpCliente(req?: Request): string | undefined {
@@ -157,6 +185,22 @@ export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
         throw errorNoEncontrado('Reseña no encontrada.');
       }
       return mapearResenaGraphql(eliminada);
+    },
+
+    crearPedido: async (_parent, args) => {
+      const entrada = validarConZod(esquemaNuevoPedidoInput, args.input);
+      try {
+        const creado = await pedidos.crearPedido({
+          mesaId: entrada.mesaId ?? null,
+          items: entrada.items,
+        });
+        return mapearPedidoGraphql(creado);
+      } catch (err) {
+        if (err instanceof pedidos.ErrorEntradaPedido) {
+          throw errorEntradaInvalida(err.message);
+        }
+        throw err;
+      }
     },
 
     resetear: async () => {
