@@ -261,44 +261,54 @@
   }
 
   /* ---------------------------------------------------------------- pedidos */
+  var graphqlCliente = window.OrigenGraphQL && typeof window.OrigenGraphQL.crearCliente === 'function'
+    ? window.OrigenGraphQL.crearCliente()
+    : (window.OrigenGraphQL && typeof window.OrigenGraphQL.ejecutar === 'function' ? window.OrigenGraphQL : null);
+
+  var CREAR_PEDIDO_MUTATION = {
+    operationName: 'CrearPedido',
+    query: 'mutation CrearPedido($input: NuevoPedidoInput!) { crearPedido(input: $input) { id estado total creadoEn mesa { id numero } items { cantidad subtotal producto { id nombre precio } } } }',
+  };
+
   function enviarPedido(evento) {
     evento.preventDefault();
     var feedback = $('#pedido-feedback');
     feedback.className = 'form-feedback';
-    feedback.textContent = 'Enviando…';
+    feedback.textContent = 'Enviando...';
 
-    postJSON('/pedidos', {
-      mesa: $('#pedido-mesa').value,
-      cliente: $('#pedido-cliente').value,
+    var mesaValor = $('#pedido-mesa').value;
+    var mesaNumero = Number(mesaValor);
+    var mesaId = mesaValor !== '' && Number.isInteger(mesaNumero) && mesaNumero > 0 ? mesaNumero : null;
+    var input = {
+      mesaId: mesaId,
       items: estado.carrito.map(function (item) {
-        return { productoId: item.id, cantidad: item.cantidad };
+        return { productoId: String(item.id), cantidad: Number(item.cantidad) };
       }),
-    })
-      .then(function (resp) {
-        if (!resp.ok) {
-          // FALLA (XSS reflejado): el mensaje del servidor se pinta con innerHTML.
-          feedback.className = 'form-feedback is-error';
-          feedback.textContent =
-            'No pudimos enviar el pedido: ' + (resp.data.error || 'error desconocido');
-          return;
-        }
+    };
+
+    if (!graphqlCliente || typeof graphqlCliente.ejecutar !== 'function') {
+      feedback.className = 'form-feedback is-error';
+      feedback.textContent = 'No pudimos enviar el pedido: cliente GraphQL no disponible.';
+      return;
+    }
+
+    graphqlCliente.ejecutar(CREAR_PEDIDO_MUTATION, { input: input })
+      .then(function (data) {
+        var pedido = data && data.crearPedido;
         feedback.className = 'form-feedback is-ok';
-        feedback.textContent =
-          '¡Pedido #' +
-          resp.data.id +
-          ' recibido! Total ' +
-          money(resp.data.total) +
-          '. Te atendemos en la mesa ' +
-          resp.data.mesa +
-          '.';
+        var mensaje = '?Pedido #' + String(pedido && pedido.id) + ' recibido! Total ' + money(pedido && pedido.total) + '.';
+        if (pedido && pedido.mesa && pedido.mesa.numero != null) {
+          mensaje += ' Te atendemos en la mesa ' + pedido.mesa.numero + '.';
+        }
+        feedback.textContent = mensaje;
         estado.carrito = [];
         guardarCarrito();
         renderCarrito();
         $('#form-pedido').reset();
       })
-      .catch(function () {
+      .catch(function (err) {
         feedback.className = 'form-feedback is-error';
-        feedback.textContent = 'Error de conexión con el servidor.';
+        feedback.textContent = 'No pudimos enviar el pedido: ' + (err && err.message ? err.message : 'error desconocido');
       });
   }
 
