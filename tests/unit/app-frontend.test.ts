@@ -4,33 +4,20 @@ import vm from 'vm';
 import { describe, expect, test, vi } from 'vitest';
 
 const RUTA_APP_JS = path.join(__dirname, '..', '..', 'src', 'public', 'js', 'app.js');
+const RUTA_INDEX_HTML = path.join(__dirname, '..', '..', 'src', 'public', 'index.html');
 
 interface NodoFalso {
-  tagName: string;
-  id: string;
-  className: string;
-  textContent: string;
-  value: string;
-  hidden: boolean;
-  children: NodoFalso[];
-  attrs: Record<string, string>;
-  dataset: Record<string, string>;
-  listeners: Record<string, Array<(ev: unknown) => unknown | Promise<unknown>>>;
-  firstChild: NodoFalso | null;
-  appendChild: (n: NodoFalso) => NodoFalso;
-  removeChild: (n: NodoFalso) => NodoFalso;
-  replaceChildren: (...n: NodoFalso[]) => void;
-  insertAdjacentHTML: (_pos: string, html: string) => void;
-  setAttribute: (k: string, v: string) => void;
-  getAttribute: (k: string) => string | null;
+  tagName: string; id: string; className: string; textContent: string; value: string; hidden: boolean;
+  children: NodoFalso[]; attrs: Record<string, string>; dataset: Record<string, string>;
+  listeners: Record<string, Array<(ev: unknown) => unknown | Promise<unknown>>>; firstChild: NodoFalso | null;
+  appendChild: (n: NodoFalso) => NodoFalso; removeChild: (n: NodoFalso) => NodoFalso;
+  replaceChildren: (...n: NodoFalso[]) => void; insertAdjacentHTML: (_p: string, h: string) => void;
+  setAttribute: (k: string, v: string) => void; getAttribute: (k: string) => string | null;
   addEventListener: (t: string, fn: (ev: unknown) => unknown) => void;
   dispatchEvent: (ev: { type: string; preventDefault?: () => void; target?: unknown }) => unknown;
-  querySelector: (sel: string) => NodoFalso | null;
-  querySelectorAll: (sel: string) => NodoFalso[];
-  closest: (sel: string) => NodoFalso | null;
-  reset: () => void;
+  querySelector: (sel: string) => NodoFalso | null; querySelectorAll: (sel: string) => NodoFalso[];
+  closest: (sel: string) => NodoFalso | null; reset: () => void;
 }
-
 function crearNodo(tag = 'div'): NodoFalso {
   const nodo: NodoFalso = {
     tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', hidden: false,
@@ -38,129 +25,134 @@ function crearNodo(tag = 'div'): NodoFalso {
     appendChild(n) { this.children.push(n); this.firstChild = this.children[0] ?? null; return n; },
     removeChild(n) { this.children = this.children.filter((x) => x !== n); this.firstChild = this.children[0] ?? null; return n; },
     replaceChildren(...ns) { this.children = [...ns]; this.firstChild = this.children[0] ?? null; this.textContent = ''; },
-    insertAdjacentHTML() { /* legacy no-op for old app */ },
+    insertAdjacentHTML() { /* legacy */ },
     setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); if (k.startsWith('data-')) this.dataset[k.slice(5)] = String(v); },
     getAttribute(k) { if (k === 'id') return this.id || null; if (k.startsWith('data-')) return this.dataset[k.slice(5)] ?? null; return this.attrs[k] ?? null; },
     addEventListener(t, fn) { (this.listeners[t] ??= []).push(fn); },
-    dispatchEvent(ev) { const list = this.listeners[ev.type] ?? []; for (const fn of list) fn(ev); return true; },
+    dispatchEvent(ev) { const list = this.listeners[ev.type] ?? []; for (const fn of list) fn({ ...ev, target: ev.target ?? this }); return true; },
     querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; },
     querySelectorAll(sel) {
       const out: NodoFalso[] = [];
       const match = (n: NodoFalso): boolean => {
         if (sel.startsWith('#')) return n.id === sel.slice(1);
         if (sel.startsWith('.')) return n.className.split(/\s+/).includes(sel.slice(1));
+        const attr = sel.match(/^\[data-([a-z-]+)(="([^"]*)")?\]$/);
+        if (attr) return (n.dataset[attr[1]] ?? null) === (attr[3] ?? n.dataset[attr[1]]);
         return n.tagName.toLowerCase() === sel.toLowerCase();
       };
       const walk = (n: NodoFalso) => { for (const c of n.children) { if (match(c)) out.push(c); walk(c); } };
-      walk(this);
-      return out;
+      walk(this); return out;
     },
-    closest(sel) {
-      if (sel.startsWith('.')) return this.className.split(/\s+/).includes(sel.slice(1)) ? this : null;
-      if (sel.startsWith('#')) return this.id === sel.slice(1) ? this : null;
-      return null;
-    },
+    closest(sel) { if (sel.startsWith('.')) return this.className.split(/\s+/).includes(sel.slice(1)) ? this : null; if (sel.startsWith('#')) return this.id === sel.slice(1) ? this : null; return null; },
     reset() { this.value = ''; },
   };
   return nodo;
 }
-
-function crearDocumento() {
+function crearDocumento(opciones?: { chips?: Array<{ tipo: string; activo?: boolean }> }) {
   const elementos = new Map<string, NodoFalso>();
-  const porId = (id: string) => {
-    if (!elementos.has(id)) { const n = crearNodo(); n.id = id; elementos.set(id, n); }
-    return elementos.get(id)!;
-  };
+  const porId = (id: string) => { if (!elementos.has(id)) { const n = crearNodo(); n.id = id; elementos.set(id, n); } return elementos.get(id)!; };
   ['productos-grid', 'resultado-busqueda', 'carrito', 'resumen-carrito', 'resumen-total', 'pedido-feedback', 'form-pedido', 'pedido-mesa', 'pedido-cliente', 'form-resena', 'resena-feedback', 'resena-autor', 'resena-texto', 'resena-calificacion', 'lista-resenas', 'filtro-variedad', 'filtro-busqueda'].forEach(porId);
-  const doc = {
-    readyState: 'loading', body: crearNodo('body'), createElement: (tag: string) => crearNodo(tag),
-    createDocumentFragment: () => crearNodo('fragment'),
-    querySelector: (sel: string) => (sel.startsWith('#') ? porId(sel.slice(1)) : null),
-    querySelectorAll: () => [] as NodoFalso[], addEventListener: vi.fn(),
-    getElementById: (id: string) => porId(id),
-  };
-  return { doc, porId };
+  const body = crearNodo('body');
+  for (const id of Array.from(elementos.keys())) body.appendChild(porId(id));
+  const chips = (opciones?.chips ?? []).map((c) => { const n = crearNodo('button'); n.className = c.activo ? 'chip is-active' : 'chip'; n.dataset.tipo = c.tipo; n.setAttribute('data-tipo', c.tipo); body.appendChild(n); return n; });
+  const doc = { readyState: 'loading', body, createElement: (tag: string) => crearNodo(tag), createDocumentFragment: () => crearNodo('fragment'), querySelector: (sel: string) => (sel.startsWith('#') ? porId(sel.slice(1)) : body.querySelector(sel)), querySelectorAll: (sel: string) => (sel === '.chip' ? chips : body.querySelectorAll(sel)), addEventListener: vi.fn(), getElementById: (id: string) => porId(id) };
+  return { doc, porId, chips };
 }
-
-async function flush() {
-  await Promise.resolve();
-  await Promise.resolve();
-  await new Promise((r) => setTimeout(r, 0));
-}
+async function flush() { await Promise.resolve(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); }
 
 describe('app.js migración GraphQL - CA-1', () => {
   test('CA-1: enviar pedido usa CrearPedido GraphQL con input {mesaId, items} y no llama POST /api/pedidos', async () => {
     const codigo = fs.readFileSync(RUTA_APP_JS, 'utf8');
     const { doc, porId } = crearDocumento();
-
     const ejecutar = vi.fn(async (op: { operationName: string }) => {
-      if (op.operationName === 'DatosCatalogo') {
-        return { productos: [{ id: '1', nombre: 'Espresso', tipo: 'ESPRESSO', variedad: 'Colombia', precio: 2500, descripcion: 'x', tamano: 'Mediano', gramos: 18, precioBase: 2500, precioPorGramo: 140, activo: true }], variedades: ['Colombia'] };
-      }
-      if (op.operationName === 'CrearPedido') {
-        return { crearPedido: { id: '99', estado: 'PENDIENTE', total: 5000, creadoEn: '2026-01-01', mesa: { id: '4', numero: 4 }, items: [{ cantidad: 2, subtotal: 5000, producto: { id: '1', nombre: 'Espresso', precio: 2500 } }] } };
-      }
+      if (op.operationName === 'DatosCatalogo') return { productos: [{ id: '1', nombre: 'Espresso', tipo: 'ESPRESSO', variedad: 'Colombia', precio: 2500, descripcion: 'x', tamano: 'Mediano', gramos: 18, precioBase: 2500, precioPorGramo: 140, activo: true }], variedades: ['Colombia'] };
+      if (op.operationName === 'CrearPedido') return { crearPedido: { id: '99', estado: 'PENDIENTE', total: 5000, creadoEn: '2026-01-01', mesa: { id: '4', numero: 4 }, items: [{ cantidad: 2, subtotal: 5000, producto: { id: '1', nombre: 'Espresso', precio: 2500 } }] } };
       if (op.operationName === 'Resenas') return { resenias: [] };
       return {};
     });
-
-    // Stub REST legacy para que el app viejo pueda cargar (y podamos detectar que NO debe usarse en CA-1)
     const apiRest = vi.fn(async (url: string) => {
-      if (String(url).startsWith('/productos') || String(url).startsWith('/comentarios')) {
-        return { ok: true, status: 200, data: { productos: [{ id: '1', nombre: 'Espresso', tipo: 'espresso', variedad: 'Colombia', precio: 2500, descripcion: 'x' }], variedades: ['Colombia'], filtros: {}, total: 1, comentarios: [] } };
-      }
+      if (String(url).startsWith('/productos') || String(url).startsWith('/comentarios')) return { ok: true, status: 200, data: { productos: [{ id: '1', nombre: 'Espresso', tipo: 'espresso', variedad: 'Colombia', precio: 2500, descripcion: 'x' }], variedades: ['Colombia'], filtros: {}, total: 1, comentarios: [] } };
       if (String(url) === '/pedidos') return { ok: true, status: 200, data: { id: 99, total: 5000, mesa: '4' } };
       return { ok: false, status: 404, data: { error: 'no' } };
     });
-
     const storage = new Map<string, string>([['origen.carrito', JSON.stringify([{ id: '1', nombre: 'Espresso', precio: 2500, cantidad: 2 }])]]);
-    const localStorage = { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) };
-
-    const contexto: Record<string, unknown> = {
-      window: {
-        OrigenGraphQL: { crearCliente: () => ({ ejecutar }), ejecutar },
-        OrigenCsrf: { api: apiRest, obtenerToken: vi.fn(async () => 'tok') },
-      },
-      document: doc,
-      localStorage,
-      fetch: vi.fn(),
-      console,
-      URLSearchParams,
-      setTimeout: (fn: () => void) => { fn(); return 1; },
-      clearTimeout: () => undefined,
-    };
-    contexto.globalThis = contexto;
-    vm.createContext(contexto);
-    vm.runInContext(codigo, contexto);
-
+    const contexto: Record<string, unknown> = { window: { OrigenGraphQL: { crearCliente: () => ({ ejecutar }), ejecutar }, OrigenCsrf: { api: apiRest, obtenerToken: vi.fn(async () => 'tok') } }, document: doc, localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) }, fetch: vi.fn(), console, URLSearchParams, setTimeout: (fn: () => void) => { fn(); return 1; }, clearTimeout: () => undefined };
+    contexto.globalThis = contexto; vm.createContext(contexto); vm.runInContext(codigo, contexto);
     const add = (doc.addEventListener as unknown as ReturnType<typeof vi.fn>);
     const initCall = add.mock.calls.find((c: unknown[]) => c[0] === 'DOMContentLoaded');
     expect(initCall, 'app.js debe registrar DOMContentLoaded').toBeDefined();
-    (initCall![1] as () => void)();
-    await flush();
-
-    porId('pedido-mesa').value = '4';
-    porId('pedido-cliente').value = 'Ana';
-    const form = porId('form-pedido');
-    const submit = form.listeners['submit']?.[0];
+    (initCall![1] as () => void)(); await flush();
+    porId('pedido-mesa').value = '4'; porId('pedido-cliente').value = 'Ana';
+    const form = porId('form-pedido'); const submit = form.listeners['submit']?.[0];
     expect(submit, 'form-pedido debe tener handler submit').toBeDefined();
-    await submit!({ preventDefault: () => undefined, target: form });
-    await flush();
-
+    await submit!({ preventDefault: () => undefined, target: form }); await flush();
     const crearCalls = ejecutar.mock.calls.filter((c: unknown[]) => (c[0] as { operationName?: string }).operationName === 'CrearPedido');
     expect(crearCalls, 'debe ejecutar mutation CrearPedido por GraphQL').toHaveLength(1);
     const vars = crearCalls[0][1] as { input: { mesaId: number | null; items: Array<{ productoId: string; cantidad: number }> } };
     expect(vars.input.mesaId).toBe(4);
     expect(vars.input.items).toEqual([{ productoId: '1', cantidad: 2 }]);
-    expect(vars.input).not.toHaveProperty('cliente');
-    expect(vars.input).not.toHaveProperty('mesa');
-
+    expect(vars.input).not.toHaveProperty('cliente'); expect(vars.input).not.toHaveProperty('mesa');
     const llamadasPedidosRest = apiRest.mock.calls.filter((c: unknown[]) => String(c[0]).includes('/pedidos') || String(c[0]).includes('/api/pedidos'));
     expect(llamadasPedidosRest, 'no debe usar REST /pedidos').toHaveLength(0);
-
-    const feedback = porId('pedido-feedback');
-    expect(feedback.className).toContain('is-ok');
-    expect(feedback.textContent).toContain('99');
+    expect(porId('pedido-feedback').className).toContain('is-ok');
+    expect(porId('pedido-feedback').textContent).toContain('99');
     expect(JSON.parse(storage.get('origen.carrito') ?? '[]')).toEqual([]);
+  });
+});
+
+describe('app.js migración GraphQL - CA-2', () => {
+  test('CA-2: index.html carga csrf.js, graphql.js y app.js en orden y sin handlers inline', () => {
+    const html = fs.readFileSync(RUTA_INDEX_HTML, 'utf8');
+    const iCsrf = html.indexOf('/js/csrf.js');
+    const iGraphql = html.indexOf('/js/graphql.js');
+    const iApp = html.indexOf('/js/app.js');
+    expect(iCsrf, 'debe cargar /js/csrf.js').toBeGreaterThan(-1);
+    expect(iGraphql, 'debe cargar /js/graphql.js').toBeGreaterThan(-1);
+    expect(iApp, 'debe cargar /js/app.js').toBeGreaterThan(-1);
+    expect(iCsrf).toBeLessThan(iGraphql);
+    expect(iGraphql).toBeLessThan(iApp);
+    expect(html).not.toMatch(/\son\w+\s*=/i);
+  });
+
+  test('CA-2: carga catálogo con operación DatosCatalogo (productos+variedades) por variables y sin REST /api/productos', async () => {
+    const codigo = fs.readFileSync(RUTA_APP_JS, 'utf8');
+    const { doc, porId, chips } = crearDocumento({ chips: [{ tipo: '', activo: true }, { tipo: 'espresso' }, { tipo: 'filtrado' }, { tipo: 'pasteleria' }] });
+    const ejecutar = vi.fn(async (op: { operationName: string; query?: string }) => {
+      if (op.operationName === 'DatosCatalogo') return { productos: [{ id: '1', nombre: 'Espresso', tipo: 'ESPRESSO', variedad: 'Colombia', precio: 2500, descripcion: 'desc', tamano: 'Mediano', gramos: 18, precioBase: 2500, precioPorGramo: 140, activo: true }], variedades: ['Brasil', 'Colombia', 'Etiopía'] };
+      if (op.operationName === 'Resenas') return { resenias: [] };
+      return {};
+    });
+    const apiRest = vi.fn(async () => ({ ok: true, status: 200, data: { productos: [], filtros: {}, total: 0, comentarios: [] } }));
+    const storage = new Map<string, string>();
+    const contexto: Record<string, unknown> = { window: { OrigenGraphQL: { crearCliente: () => ({ ejecutar }), ejecutar }, OrigenCsrf: { api: apiRest, obtenerToken: vi.fn(async () => 'tok') } }, document: doc, localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) }, fetch: vi.fn(), console, URLSearchParams, setTimeout: (fn: () => void) => { fn(); return 1; }, clearTimeout: () => undefined };
+    contexto.globalThis = contexto; vm.createContext(contexto); vm.runInContext(codigo, contexto);
+    const add = (doc.addEventListener as unknown as ReturnType<typeof vi.fn>);
+    (add.mock.calls.find((c: unknown[]) => c[0] === 'DOMContentLoaded')![1] as () => void)();
+    await flush();
+
+    const catalogoCalls = ejecutar.mock.calls.filter((c: unknown[]) => (c[0] as { operationName?: string }).operationName === 'DatosCatalogo');
+    expect(catalogoCalls.length, 'debe ejecutar DatosCatalogo al iniciar').toBeGreaterThanOrEqual(1);
+    const op = catalogoCalls[0][0] as { query: string; operationName: string };
+    expect(op.operationName).toBe('DatosCatalogo');
+    expect(op.query).toContain('productos');
+    expect(op.query).toContain('variedades');
+    const vars = (catalogoCalls[0][1] ?? {}) as Record<string, unknown>;
+    expect(vars.tipo ?? null).toBeNull();
+    expect(vars.variedad ?? null).toBeNull();
+    expect(vars.q ?? null).toBeNull();
+
+    const restProductos = apiRest.mock.calls.filter((c: unknown[]) => String(c[0]).includes('/productos'));
+    expect(restProductos, 'no debe llamar REST /productos').toHaveLength(0);
+
+    const opciones = porId('filtro-variedad').children.map((n) => n.textContent || n.value);
+    expect(opciones).toEqual(expect.arrayContaining(['Brasil', 'Colombia', 'Etiopía']));
+
+    const chipEspresso = chips.find((c) => c.dataset.tipo === 'espresso');
+    expect(chipEspresso).toBeDefined();
+    chipEspresso!.dispatchEvent({ type: 'click', target: chipEspresso });
+    await flush();
+    const callsTrasClick = ejecutar.mock.calls.filter((c: unknown[]) => (c[0] as { operationName?: string }).operationName === 'DatosCatalogo');
+    const varsClick = ((callsTrasClick[callsTrasClick.length - 1][1] ?? {}) as Record<string, unknown>);
+    expect(varsClick.tipo).toBe('ESPRESSO');
   });
 });
