@@ -356,19 +356,41 @@
       });
   }
 
-  /* --------------------------------------------------------------- reseñas */
-  function cargarReseñas() {
-    return api('/comentarios').then(function (resp) {
-      var cont = $('#lista-resenas');
-      if (!resp.ok || !resp.data.comentarios || resp.data.comentarios.length === 0) {
-        setHtml(cont, '<p class="empty">Todavía no hay reseñas. ¡Sé el primero!</p>');
+  /* --------------------------------------------------------------- rese?as */
+  var RESENAS_QUERY = {
+    operationName: 'Resenas',
+    query: 'query Resenas { resenias { id autor texto calificacion creadoEn } }',
+  };
+  var CREAR_RESENA_MUTATION = {
+    operationName: 'CrearResena',
+    query: 'mutation CrearResena($autor: String!, $texto: String!, $calificacion: Int!) { crearResena(autor: $autor, texto: $texto, calificacion: $calificacion) { id autor texto calificacion creadoEn } }',
+  };
+
+  function cargarResenias() {
+    var cont = $('#lista-resenas');
+    var promesa;
+    if (graphqlCliente && typeof graphqlCliente.ejecutar === 'function') {
+      promesa = graphqlCliente.ejecutar(RESENAS_QUERY).then(function (data) {
+        return { ok: true, comentarios: (data && data.resenias) || [] };
+      }).catch(function (err) {
+        return { ok: false, error: err && err.message ? err.message : 'error desconocido' };
+      });
+    } else {
+      promesa = api('/comentarios').then(function (resp) {
+        return { ok: resp.ok, comentarios: resp.data && resp.data.comentarios, error: resp.data && resp.data.error };
+      });
+    }
+
+    return promesa.then(function (resp) {
+      if (!resp.ok || !resp.comentarios || resp.comentarios.length === 0) {
+        setHtml(cont, '<p class="empty">Todav?a no hay rese?as. ?S? el primero!</p>');
         return;
       }
       cont.replaceChildren();
-      resp.data.comentarios.forEach(function (c) {
+      resp.comentarios.forEach(function (c) {
         var estrellas = '';
         var i;
-        for (i = 0; i < Number(c.calificacion || 0); i++) estrellas += '★';
+        for (i = 0; i < Number(c.calificacion || 0); i++) estrellas += '?';
 
         var article = document.createElement('article');
         article.className = 'review';
@@ -395,26 +417,41 @@
     });
   }
 
-  function enviarReseña(evento) {
+  function enviarResena(evento) {
     evento.preventDefault();
     var feedback = $('#resena-feedback');
     feedback.className = 'form-feedback';
-    feedback.textContent = 'Publicando…';
+    feedback.textContent = 'Publicando?';
 
-    postJSON('/comentarios', {
+    var variables = {
       autor: $('#resena-autor').value,
       texto: $('#resena-texto').value,
       calificacion: Number($('#resena-calificacion').value),
-    }).then(function (resp) {
+    };
+
+    var promesa;
+    if (graphqlCliente && typeof graphqlCliente.ejecutar === 'function') {
+      promesa = graphqlCliente.ejecutar(CREAR_RESENA_MUTATION, variables).then(function () {
+        return { ok: true };
+      }).catch(function (err) {
+        return { ok: false, error: err && err.message ? err.message : 'error desconocido' };
+      });
+    } else {
+      promesa = postJSON('/comentarios', variables).then(function (resp) {
+        return { ok: resp.ok, error: resp.data && resp.data.error };
+      });
+    }
+
+    promesa.then(function (resp) {
       if (!resp.ok) {
         feedback.className = 'form-feedback is-error';
-        feedback.textContent = 'No se pudo publicar: ' + (resp.data.error || 'error desconocido');
+        feedback.textContent = 'No se pudo publicar: ' + (resp.error || 'error desconocido');
         return;
       }
       feedback.className = 'form-feedback is-ok';
-      feedback.textContent = '¡Gracias por tu reseña!';
+      feedback.textContent = '?Gracias por tu rese?a!';
       $('#form-resena').reset();
-      cargarReseñas();
+    cargarResenias();
     });
   }
 
@@ -464,11 +501,11 @@
     });
 
     $('#form-pedido').addEventListener('submit', enviarPedido);
-    $('#form-resena').addEventListener('submit', enviarReseña);
+    $('#form-resena').addEventListener('submit', enviarResena);
 
     // Carga inicial
     cargarProductos();
-    cargarReseñas();
+    cargarResenias();
     renderCarrito();
     window.OrigenCsrf.obtenerToken(false);
   }

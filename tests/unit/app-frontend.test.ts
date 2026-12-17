@@ -20,11 +20,13 @@ interface NodoFalso {
 }
 function crearNodo(tag = 'div'): NodoFalso {
   const nodo: NodoFalso = {
-    tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', hidden: false,
+    tagName: tag.toUpperCase(), id: '', className: '', _text: '', value: '', hidden: false,
     children: [], attrs: {}, dataset: {}, listeners: {}, firstChild: null,
+    get textContent() { if (this.children.length === 0) return (this as unknown as { _text: string })._text; return this.children.map((c: NodoFalso) => c.textContent).join(''); },
+    set textContent(v: string) { (this as unknown as { _text: string })._text = v; this.children = []; this.firstChild = null; },
     appendChild(n) { (n as unknown as { parent?: NodoFalso | null }).parent = this; this.children.push(n); this.firstChild = this.children[0] ?? null; return n; },
     removeChild(n) { this.children = this.children.filter((x) => x !== n); this.firstChild = this.children[0] ?? null; return n; },
-    replaceChildren(...ns) { this.children = []; this.firstChild = null; this.textContent = ''; ns.forEach((n)=> (this as unknown as NodoFalso).appendChild(n)); },
+    replaceChildren(...ns) { this.children = []; this.firstChild = null; (this as unknown as { _text: string })._text = ''; ns.forEach((n)=> (this as unknown as NodoFalso).appendChild(n)); },
     append(...ns: Array<NodoFalso | string>) { ns.forEach((n)=> { if (typeof n === 'string') { const t = crearNodo('#text'); t.textContent = n; this.appendChild(t); } else { this.appendChild(n); } }); },
     insertAdjacentHTML() { /* legacy */ },
     setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); if (k === 'class') this.className = String(v); if (k.startsWith('data-')) this.dataset[k.slice(5)] = String(v); },
@@ -175,7 +177,7 @@ describe('app.js migración GraphQL - CA-2', () => {
 });
 
 
-describe('app.js migraci?n GraphQL - CA-3', () => {
+describe('app.js migración GraphQL - CA-3', () => {
   test('CA-3: carrito actualiza cantidades/subtotal en DOM y localStorage', async () => {
     const codigo = fs.readFileSync(RUTA_APP_JS, 'utf8');
     const { doc, porId } = crearDocumento({ chips: [{ tipo: '', activo: true }] });
@@ -241,7 +243,7 @@ describe('app.js migraci?n GraphQL - CA-3', () => {
 
 
 describe('app.js migraci?n GraphQL - CA-4', () => {
-  test('CA-4: carga y renderiza rese?as con query Resenas GraphQL (sin REST /comentarios)', async () => {
+  test('CA-4: carga y renderiza reseñas con query Resenas GraphQL (sin REST /comentarios)', async () => {
     const codigo = fs.readFileSync(RUTA_APP_JS, 'utf8');
     const { doc, porId } = crearDocumento({ chips: [{ tipo: '', activo: true }] });
     const ejecutar = vi.fn(async (op: { operationName: string }) => {
