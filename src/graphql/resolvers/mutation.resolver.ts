@@ -14,6 +14,7 @@ import { mapearResenaGraphql } from '../mappers/resena.mapper';
 import { mapearUsuarioGraphql, rolGraphqlADb } from '../mappers/usuario.mapper';
 import {
   errorDemasiadasPeticiones,
+  errorEntradaInvalida,
   errorNoAutenticado,
   errorNoEncontrado,
   errorProhibido,
@@ -188,11 +189,18 @@ export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
 
     crearPedido: async (_parent, args) => {
       const entrada = validarConZod(esquemaNuevoPedidoInput, args.input);
-      const creado = await pedidos.crearPedido({
-        mesaId: entrada.mesaId ?? null,
-        items: entrada.items,
-      });
-      return mapearPedidoGraphql(creado);
+      try {
+        const creado = await pedidos.crearPedido({
+          mesaId: entrada.mesaId ?? null,
+          items: entrada.items,
+        });
+        return mapearPedidoGraphql(creado);
+      } catch (err) {
+        if (err instanceof pedidos.ErrorEntradaPedido) {
+          throw errorEntradaInvalida(err.message);
+        }
+        throw err;
+      }
     },
 
     resetear: async () => {

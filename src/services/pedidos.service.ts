@@ -149,6 +149,14 @@ export interface PedidoDetalle {
   items: ItemPedidoDetalle[];
 }
 
+/** Error de dominio cuando una entrada referenciada (mesa/producto) no es válida. */
+export class ErrorEntradaPedido extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = 'ErrorEntradaPedido';
+  }
+}
+
 /**
  * Crea un pedido nuevo para la API GraphQL (F4), calculando precios y total
  * exclusivamente desde `calcularPrecio()` en estado inicial `PENDIENTE`.
@@ -161,14 +169,14 @@ export async function crearPedido({ mesaId, items }: CrearPedidoInput): Promise<
       [mesaId],
     );
     if (!mesas[0]) {
-      throw new Error('Mesa no encontrada.');
+      throw new ErrorEntradaPedido('La mesa indicada no existe.');
     }
     mesa = mesas[0];
   }
 
   const idsProductos = Array.from(new Set(items.map((i) => i.productoId)));
   const { rows: filasProductos } = await db.query<Producto>(
-    'SELECT * FROM productos WHERE id = ANY($1::int[])',
+    'SELECT * FROM productos WHERE id = ANY($1::int[]) AND activo = true',
     [idsProductos],
   );
 
@@ -189,7 +197,7 @@ export async function crearPedido({ mesaId, items }: CrearPedidoInput): Promise<
   for (const item of items) {
     const producto = productosPorId.get(item.productoId);
     if (!producto) {
-      throw new Error('Producto no encontrado.');
+      throw new ErrorEntradaPedido('Uno o más productos no existen o no están disponibles.');
     }
     const precioUnitario = Math.round(producto.precio);
     const subtotal = precioUnitario * item.cantidad;
