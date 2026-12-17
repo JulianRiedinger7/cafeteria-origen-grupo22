@@ -344,4 +344,108 @@ describe('Resolvers · Mutation.crearPedido (F4)', () => {
       }
     });
   });
+
+  describe('CA-4: mesa inexistente devuelve BAD_USER_INPUT', () => {
+    test('CA-4: rechaza mesaId inexistente con BAD_USER_INPUT sin insertar en BD', async () => {
+      const server = crearServidorApollo();
+      const espressoId = await obtenerProductoIdPorNombre('Espresso Pocillo Colombia');
+      const { rows: antes } = await db.query<{ total: string }>(
+        'SELECT COUNT(*)::text AS total FROM pedidos',
+      );
+
+      const respuesta = await server.executeOperation(
+        {
+          operationName: 'CrearPedido',
+          query: MUTATION_CREAR_PEDIDO,
+          variables: {
+            input: {
+              mesaId: 9999,
+              items: [{ productoId: espressoId, cantidad: 1 }],
+            },
+          },
+        },
+        {
+          contextValue: contextoAnonimo(),
+        },
+      );
+
+      expect(respuesta.body.kind).toBe('single');
+      if (respuesta.body.kind === 'single') {
+        expect(respuesta.body.singleResult.data).toBeNull();
+        const err = respuesta.body.singleResult.errors?.[0];
+        expect(err?.extensions?.code).toBe('BAD_USER_INPUT');
+        expect(err?.message).toBe('La mesa indicada no existe.');
+      }
+
+      const { rows: despues } = await db.query<{ total: string }>(
+        'SELECT COUNT(*)::text AS total FROM pedidos',
+      );
+      expect(despues[0].total).toBe(antes[0].total);
+    });
+  });
+
+  describe('CA-5: producto inexistente o inactivo devuelve BAD_USER_INPUT sin inserciones parciales', () => {
+    test('CA-5: rechaza productoId inexistente o inactivo con BAD_USER_INPUT sin crear pedido parcial', async () => {
+      const server = crearServidorApollo();
+      const espressoId = await obtenerProductoIdPorNombre('Espresso Pocillo Colombia');
+
+      const { rows: insertado } = await db.query<{ id: number }>(
+        `INSERT INTO productos (nombre, tipo, variedad, tamano, gramos, precio_base, precio_por_gramo, descripcion, activo)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false)
+         RETURNING id`,
+        [
+          'Producto Inactivo Prueba CA5',
+          'espresso',
+          'Brasil',
+          'Pocillo',
+          18,
+          2500,
+          140,
+          'No disponible en carta',
+        ],
+      );
+      const idInactivo = insertado[0].id;
+
+      try {
+        const { rows: antes } = await db.query<{ total: string }>(
+          'SELECT COUNT(*)::text AS total FROM pedidos',
+        );
+
+        for (const productoInvalido of ['99999', String(idInactivo)]) {
+          const respuesta = await server.executeOperation(
+            {
+              operationName: 'CrearPedido',
+              query: MUTATION_CREAR_PEDIDO,
+              variables: {
+                input: {
+                  items: [
+                    { productoId: espressoId, cantidad: 1 },
+                    { productoId: productoInvalido, cantidad: 2 },
+                  ],
+                },
+              },
+            },
+            {
+              contextValue: contextoAnonimo(),
+            },
+          );
+
+          expect(respuesta.body.kind).toBe('single');
+          if (respuesta.body.kind === 'single') {
+            expect(respuesta.body.singleResult.data).toBeNull();
+            const err = respuesta.body.singleResult.errors?.[0];
+            expect(err?.extensions?.code).toBe('BAD_USER_INPUT');
+            expect(err?.message).toBe('Uno o más productos no existen o no están disponibles.');
+          }
+        }
+
+        const { rows: despues } = await db.query<{ total: string }>(
+          'SELECT COUNT(*)::text AS total FROM pedidos',
+        );
+        expect(despues[0].total).toBe(antes[0].total);
+      } finally {
+        await db.query('DELETE FROM productos WHERE id = $1', [idInactivo]);
+      }
+    });
+  });
 });
