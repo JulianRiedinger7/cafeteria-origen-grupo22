@@ -303,3 +303,12 @@ export async function obtenerPedidoPorId(id: number): Promise<PedidoDetalle | nu
     items,
   };
 }
+
+/** Busca una mesa por su id (para el resolver `Pedido.mesa`). */
+export async function obtenerMesaPorId(id: number): Promise<Mesa | null> {
+  const { rows } = await db.query<Mesa>(
+    'SELECT id, numero FROM mesas WHERE id = $1',
+    [id],
+  );
+  return rows[0] || null;
+}
