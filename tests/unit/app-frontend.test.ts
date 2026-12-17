@@ -1,7 +1,7 @@
 ﻿import fs from 'fs';
 import path from 'path';
 import vm from 'vm';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, it, test, vi } from 'vitest';
 
 const RUTA_APP_JS = path.join(__dirname, '..', '..', 'src', 'public', 'js', 'app.js');
 const RUTA_INDEX_HTML = path.join(__dirname, '..', '..', 'src', 'public', 'index.html');
@@ -307,5 +307,60 @@ describe('app.js migraci?n GraphQL - CA-4', () => {
     expect(resenasCalls.length, 'debe recargar Resenas tras crear').toBeGreaterThanOrEqual(2);
     expect(resetCalled).toBe(true);
     expect(porId('resena-feedback').className).toContain('is-ok');
+  });
+});
+
+
+describe('app.js migraci?n GraphQL - CA-5', () => {
+  it('CA-5: app.js no usa innerHTML/outerHTML/insertAdjacentHTML ni helpers raw/setHtml', () => {
+    const codigo = fs.readFileSync(RUTA_APP_JS, 'utf8');
+    expect(codigo).not.toMatch(/\binnerHTML\b/);
+    expect(codigo).not.toMatch(/\bouterHTML\b/);
+    expect(codigo).not.toMatch(/insertAdjacentHTML/);
+    expect(codigo).not.toMatch(/function\s+setHtml\b/);
+    expect(codigo).not.toMatch(/function\s+raw\b/);
+  });
+
+  it('CA-5: payloads XSS se renderizan como texto literal (producto, rese?a y error)', async () => {
+    const codigo = fs.readFileSync(RUTA_APP_JS, 'utf8');
+    const { doc, porId } = crearDocumento();
+    const xss = '<img src=x onerror=alert(1)>';
+    const ejecutar = vi.fn(async (op: { operationName: string }) => {
+      if (op.operationName === 'DatosCatalogo') return { productos: [{ id: 1, nombre: xss, descripcion: '<script>alert(1)</script>', precio: 1000, tipo: 'espresso', origen: 'CO', imagen: '' }], variedades: [] };
+      if (op.operationName === 'Resenas') return { resenias: [{ id: 1, autor: '<b>Hack</b>', texto: xss, calificacion: 5, creadoEn: '2026-01-01' }] };
+      if (op.operationName === 'CrearPedido') { const e = new Error(xss); (e as Error & { code?: string }).code = 'BAD_USER_INPUT'; throw e; }
+      return {};
+    });
+    const storage = { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() };
+    const contexto: Record<string, unknown> = {
+      document: doc, window: { OrigenGraphQL: { ejecutar }, OrigenCsrf: { api: vi.fn(async () => ({ ok: true, status: 200, data: {} })), obtenerToken: vi.fn(async () => 't') } }, localStorage: storage, console: { error: vi.fn(), log: vi.fn() },
+      fetch: vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })), alert: vi.fn(), setTimeout, clearTimeout,
+    };
+    contexto.globalThis = contexto; vm.createContext(contexto); vm.runInContext(codigo, contexto, { filename: 'app.js' });
+    const add = (doc.addEventListener as unknown as ReturnType<typeof vi.fn>);
+    (add.mock.calls.find((c: unknown[]) => c[0] === 'DOMContentLoaded')![1] as () => void)();
+    await flush();
+
+    const productos = porId('productos-grid');
+    const tieneNodoPeligroso = (n: NodoFalso): boolean => n.tagName === 'IMG' || n.tagName === 'SCRIPT' || n.children.some(tieneNodoPeligroso);
+    expect(tieneNodoPeligroso(productos)).toBe(false);
+    expect(productos.textContent).toContain(xss);
+
+    const resenas = porId('lista-resenas');
+    expect(tieneNodoPeligroso(resenas)).toBe(false);
+    expect(resenas.textContent).toContain(xss);
+    expect(resenas.textContent).toContain('<b>Hack</b>');
+
+    const walk = (n: NodoFalso): NodoFalso[] => [n, ...n.children.flatMap(walk)];
+    const all = walk(productos);
+    const addBtn = all.find((n) => String(n.className).includes('btn-agregar')) as NodoFalso;
+    expect(addBtn, 'debe renderizar boton agregar').toBeDefined();
+    (productos.listeners['click']?.[0] ?? productos.listeners['click'])?.({ preventDefault() {}, target: addBtn });
+    const form = porId('form-pedido');
+    (form.listeners['submit']?.[0] ?? form.listeners['submit'])?.({ preventDefault() {} });
+    await flush();
+    const fb = porId('pedido-feedback');
+    expect(tieneNodoPeligroso(fb)).toBe(false);
+    expect(fb.textContent).toContain(xss);
   });
 });
