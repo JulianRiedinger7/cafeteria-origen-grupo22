@@ -22,9 +22,10 @@ function crearNodo(tag = 'div'): NodoFalso {
   const nodo: NodoFalso = {
     tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', hidden: false,
     children: [], attrs: {}, dataset: {}, listeners: {}, firstChild: null,
-    appendChild(n) { this.children.push(n); this.firstChild = this.children[0] ?? null; return n; },
+    appendChild(n) { (n as unknown as { parent?: NodoFalso | null }).parent = this; this.children.push(n); this.firstChild = this.children[0] ?? null; return n; },
     removeChild(n) { this.children = this.children.filter((x) => x !== n); this.firstChild = this.children[0] ?? null; return n; },
-    replaceChildren(...ns) { this.children = [...ns]; this.firstChild = this.children[0] ?? null; this.textContent = ''; },
+    replaceChildren(...ns) { this.children = []; this.firstChild = null; this.textContent = ''; ns.forEach((n)=> (this as unknown as NodoFalso).appendChild(n)); },
+    append(...ns: Array<NodoFalso | string>) { ns.forEach((n)=> { if (typeof n === 'string') { const t = crearNodo('#text'); t.textContent = n; this.appendChild(t); } else { this.appendChild(n); } }); },
     insertAdjacentHTML() { /* legacy */ },
     setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); if (k === 'class') this.className = String(v); if (k.startsWith('data-')) this.dataset[k.slice(5)] = String(v); },
     getAttribute(k) { if (k === 'id') return this.id || null; if (k === 'class') return this.className; if (k.startsWith('data-')) return this.dataset[k.slice(5)] ?? null; return this.attrs[k] ?? null; },
@@ -43,7 +44,17 @@ function crearNodo(tag = 'div'): NodoFalso {
       const walk = (n: NodoFalso) => { for (const c of n.children) { if (match(c)) out.push(c); walk(c); } };
       walk(this); return out;
     },
-    closest(sel) { if (sel.startsWith('.')) return this.className.split(/\s+/).includes(sel.slice(1)) ? this : null; if (sel.startsWith('#')) return this.id === sel.slice(1) ? this : null; return null; },
+    closest(sel) {
+      const match = (n: NodoFalso): boolean => {
+        if (sel.startsWith('.')) return n.className.split(/\s+/).includes(sel.slice(1));
+        if (sel.startsWith('#')) return n.id === sel.slice(1);
+        return n.tagName.toLowerCase() === sel.toLowerCase();
+      };
+      // eslint-disable-next-line @typescript-eslint/no-this-alias
+      let cur: NodoFalso | null = this;
+      while (cur) { if (match(cur)) return cur; cur = (cur as unknown as { parent?: NodoFalso | null }).parent ?? null; }
+      return match(this) ? this : null;
+    },
     reset() { this.value = ''; },
   };
   (nodo as unknown as { classList: { add: (c: string) => void; remove: (c: string) => void; contains: (c: string) => boolean; toggle: (c: string) => void } }).classList = {
@@ -160,5 +171,139 @@ describe('app.js migración GraphQL - CA-2', () => {
     const callsTrasClick = ejecutar.mock.calls.filter((c: unknown[]) => (c[0] as { operationName?: string }).operationName === 'DatosCatalogo');
     const varsClick = ((callsTrasClick[callsTrasClick.length - 1][1] ?? {}) as Record<string, unknown>);
     expect(varsClick.tipo).toBe('ESPRESSO');
+  });
+});
+
+
+describe('app.js migraci?n GraphQL - CA-3', () => {
+  test('CA-3: carrito actualiza cantidades/subtotal en DOM y localStorage', async () => {
+    const codigo = fs.readFileSync(RUTA_APP_JS, 'utf8');
+    const { doc, porId } = crearDocumento({ chips: [{ tipo: '', activo: true }] });
+    const ejecutar = vi.fn(async (op: { operationName: string }) => {
+      if (op.operationName === 'DatosCatalogo') return { productos: [{ id: '1', nombre: 'Espresso', tipo: 'ESPRESSO', variedad: 'Colombia', precio: 2500, descripcion: 'desc' }], variedades: ['Colombia'] };
+      if (op.operationName === 'Resenas') return { resenias: [] };
+      return {};
+    });
+    const apiRest = vi.fn(async () => ({ ok: true, status: 200, data: { productos: [], filtros: {}, total: 0, comentarios: [] } }));
+    const storage = new Map<string, string>([['origen.carrito', JSON.stringify([{ id: '1', nombre: 'Espresso', precio: 2500, cantidad: 1 }])]]);
+    const contexto: Record<string, unknown> = { window: { OrigenGraphQL: { crearCliente: () => ({ ejecutar }), ejecutar }, OrigenCsrf: { api: apiRest, obtenerToken: vi.fn(async () => 'tok') } }, document: doc, localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) }, fetch: vi.fn(), console, URLSearchParams, setTimeout: (fn: () => void) => { fn(); return 1; }, clearTimeout: () => undefined };
+    contexto.globalThis = contexto; vm.createContext(contexto); vm.runInContext(codigo, contexto);
+    const add = (doc.addEventListener as unknown as ReturnType<typeof vi.fn>);
+    (add.mock.calls.find((c: unknown[]) => c[0] === 'DOMContentLoaded')![1] as () => void)();
+    await flush();
+
+    // simular click en + del primer item
+    const btnMas = crearNodo('button');
+    btnMas.setAttribute('data-acc', 'mas');
+    btnMas.setAttribute('data-i', '0');
+    porId('carrito').appendChild(btnMas);
+    const clickHandler = (porId('carrito').listeners['click'] ?? [])[0];
+    expect(clickHandler, 'carrito debe manejar clicks').toBeDefined();
+    await clickHandler!({ target: btnMas, preventDefault: () => undefined });
+    await flush();
+
+    const guardado = JSON.parse(storage.get('origen.carrito') ?? '[]') as Array<{ cantidad: number }>;
+    expect(guardado[0].cantidad).toBe(2);
+    expect(porId('resumen-total').textContent).toContain('5.000');
+  });
+
+  test('CA-3: error GraphQL al crear pedido muestra mensaje y conserva carrito', async () => {
+    const codigo = fs.readFileSync(RUTA_APP_JS, 'utf8');
+    const { doc, porId } = crearDocumento({ chips: [{ tipo: '', activo: true }] });
+    const ejecutar = vi.fn(async (op: { operationName: string }) => {
+      if (op.operationName === 'DatosCatalogo') return { productos: [{ id: '1', nombre: 'Espresso', tipo: 'ESPRESSO', variedad: 'Colombia', precio: 2500, descripcion: 'desc' }], variedades: ['Colombia'] };
+      if (op.operationName === 'CrearPedido') { const e = new Error('La mesa indicada no existe.'); (e as Error & { code?: string }).code = 'BAD_USER_INPUT'; throw e; }
+      if (op.operationName === 'Resenas') return { resenias: [] };
+      return {};
+    });
+    const apiRest = vi.fn(async () => ({ ok: true, status: 200, data: { productos: [], filtros: {}, total: 0, comentarios: [] } }));
+    const storage = new Map<string, string>([['origen.carrito', JSON.stringify([{ id: '1', nombre: 'Espresso', precio: 2500, cantidad: 1 }])]]);
+    const contexto: Record<string, unknown> = { window: { OrigenGraphQL: { crearCliente: () => ({ ejecutar }), ejecutar }, OrigenCsrf: { api: apiRest, obtenerToken: vi.fn(async () => 'tok') } }, document: doc, localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) }, fetch: vi.fn(), console, URLSearchParams, setTimeout: (fn: () => void) => { fn(); return 1; }, clearTimeout: () => undefined };
+    contexto.globalThis = contexto; vm.createContext(contexto); vm.runInContext(codigo, contexto);
+    const add = (doc.addEventListener as unknown as ReturnType<typeof vi.fn>);
+    (add.mock.calls.find((c: unknown[]) => c[0] === 'DOMContentLoaded')![1] as () => void)();
+    await flush();
+
+    porId('pedido-mesa').value = '99';
+    const form = porId('form-pedido');
+    const submit = form.listeners['submit']?.[0];
+    await submit!({ preventDefault: () => undefined, target: form });
+    await flush();
+
+    const feedback = porId('pedido-feedback');
+    expect(feedback.className).toContain('is-error');
+    expect(feedback.textContent).toContain('La mesa indicada no existe.');
+    const guardado = JSON.parse(storage.get('origen.carrito') ?? '[]') as Array<{ cantidad: number }>;
+    expect(guardado).toHaveLength(1);
+    expect(guardado[0].cantidad).toBe(1);
+  });
+});
+
+
+describe('app.js migraci?n GraphQL - CA-4', () => {
+  test('CA-4: carga y renderiza rese?as con query Resenas GraphQL (sin REST /comentarios)', async () => {
+    const codigo = fs.readFileSync(RUTA_APP_JS, 'utf8');
+    const { doc, porId } = crearDocumento({ chips: [{ tipo: '', activo: true }] });
+    const ejecutar = vi.fn(async (op: { operationName: string }) => {
+      if (op.operationName === 'DatosCatalogo') return { productos: [], variedades: [] };
+      if (op.operationName === 'Resenas') return { resenias: [{ id: '1', autor: 'Ana', texto: 'Muy rico', calificacion: 5, creadoEn: '2026-01-01' }] };
+      return {};
+    });
+    const apiRest = vi.fn(async (url: string) => {
+      if (String(url).startsWith('/comentarios')) return { ok: true, status: 200, data: { comentarios: [{ autor: 'REST', texto: 'no', calificacion: 1 }] } };
+      return { ok: true, status: 200, data: { productos: [], filtros: {}, total: 0, comentarios: [] } };
+    });
+    const storage = new Map<string, string>();
+    const contexto: Record<string, unknown> = { window: { OrigenGraphQL: { crearCliente: () => ({ ejecutar }), ejecutar }, OrigenCsrf: { api: apiRest, obtenerToken: vi.fn(async () => 'tok') } }, document: doc, localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) }, fetch: vi.fn(), console, URLSearchParams, setTimeout: (fn: () => void) => { fn(); return 1; }, clearTimeout: () => undefined };
+    contexto.globalThis = contexto; vm.createContext(contexto); vm.runInContext(codigo, contexto);
+    const add = (doc.addEventListener as unknown as ReturnType<typeof vi.fn>);
+    (add.mock.calls.find((c: unknown[]) => c[0] === 'DOMContentLoaded')![1] as () => void)();
+    await flush();
+
+    const resenasCalls = ejecutar.mock.calls.filter((c: unknown[]) => (c[0] as { operationName?: string }).operationName === 'Resenas');
+    expect(resenasCalls.length, 'debe ejecutar query Resenas').toBeGreaterThanOrEqual(1);
+    const restComentarios = apiRest.mock.calls.filter((c: unknown[]) => String(c[0]).includes('/comentarios'));
+    expect(restComentarios, 'no debe llamar REST /comentarios').toHaveLength(0);
+    expect(porId('lista-resenas').textContent).toContain('Ana');
+    expect(porId('lista-resenas').textContent).toContain('Muy rico');
+  });
+
+  test('CA-4: publicar rese?a usa CrearResena GraphQL con variables, recarga Resenas y resetea form', async () => {
+    const codigo = fs.readFileSync(RUTA_APP_JS, 'utf8');
+    const { doc, porId } = crearDocumento({ chips: [{ tipo: '', activo: true }] });
+    let resenasCount = 0;
+    const ejecutar = vi.fn(async (op: { operationName: string }) => {
+      if (op.operationName === 'DatosCatalogo') return { productos: [], variedades: [] };
+      if (op.operationName === 'Resenas') { resenasCount += 1; return { resenias: resenasCount > 1 ? [{ id: '2', autor: 'Luis', texto: 'Buen caf?', calificacion: 4, creadoEn: '2026-01-02' }] : [] }; }
+      if (op.operationName === 'CrearResena') return { crearResena: { id: '2', autor: 'Luis', texto: 'Buen caf?', calificacion: 4, creadoEn: '2026-01-02' } };
+      return {};
+    });
+    const apiRest = vi.fn(async () => ({ ok: true, status: 200, data: { comentarios: [], productos: [], filtros: {}, total: 0 } }));
+    const storage = new Map<string, string>();
+    const contexto: Record<string, unknown> = { window: { OrigenGraphQL: { crearCliente: () => ({ ejecutar }), ejecutar }, OrigenCsrf: { api: apiRest, obtenerToken: vi.fn(async () => 'tok') } }, document: doc, localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) }, fetch: vi.fn(), console, URLSearchParams, setTimeout: (fn: () => void) => { fn(); return 1; }, clearTimeout: () => undefined };
+    contexto.globalThis = contexto; vm.createContext(contexto); vm.runInContext(codigo, contexto);
+    const add = (doc.addEventListener as unknown as ReturnType<typeof vi.fn>);
+    (add.mock.calls.find((c: unknown[]) => c[0] === 'DOMContentLoaded')![1] as () => void)();
+    await flush();
+
+    porId('resena-autor').value = 'Luis';
+    porId('resena-texto').value = 'Buen caf?';
+    porId('resena-calificacion').value = '4';
+    let resetCalled = false;
+    porId('form-resena').reset = () => { resetCalled = true; };
+    const submit = porId('form-resena').listeners['submit']?.[0];
+    expect(submit).toBeDefined();
+    await submit!({ preventDefault: () => undefined, target: porId('form-resena') });
+    await flush();
+
+    const crearCalls = ejecutar.mock.calls.filter((c: unknown[]) => (c[0] as { operationName?: string }).operationName === 'CrearResena');
+    expect(crearCalls).toHaveLength(1);
+    expect(crearCalls[0][1]).toEqual({ autor: 'Luis', texto: 'Buen caf?', calificacion: 4 });
+    const restComentarios = apiRest.mock.calls.filter((c: unknown[]) => String(c[0]).includes('/comentarios'));
+    expect(restComentarios, 'no debe llamar REST /comentarios').toHaveLength(0);
+    const resenasCalls = ejecutar.mock.calls.filter((c: unknown[]) => (c[0] as { operationName?: string }).operationName === 'Resenas');
+    expect(resenasCalls.length, 'debe recargar Resenas tras crear').toBeGreaterThanOrEqual(2);
+    expect(resetCalled).toBe(true);
+    expect(porId('resena-feedback').className).toContain('is-ok');
   });
 });
