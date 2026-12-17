@@ -173,4 +173,47 @@ describe('Resolvers · Mutation.crearPedido (F4)', () => {
       }
     });
   });
+
+  describe('CA-2: pedido sin mesaId (para retirar en la barra)', () => {
+    test('CA-2: crea un pedido omitiendo mesaId o con mesaId null devolviendo mesa null y total calculado', async () => {
+      const server = crearServidorApollo();
+      const filtradoId = await obtenerProductoIdPorNombre('Filtrado Mediano Brasil'); // 15 * 140 + 3200 = 5300
+
+      for (const input of [
+        { items: [{ productoId: filtradoId, cantidad: 2 }] },
+        { mesaId: null, items: [{ productoId: filtradoId, cantidad: 2 }] },
+      ]) {
+        const respuesta = await server.executeOperation<{ crearPedido: PedidoGraphqlPrueba }>(
+          {
+            operationName: 'CrearPedido',
+            query: MUTATION_CREAR_PEDIDO,
+            variables: { input },
+          },
+          {
+            contextValue: contextoAnonimo(),
+          },
+        );
+
+        expect(respuesta.body.kind).toBe('single');
+        if (respuesta.body.kind === 'single') {
+          expect(respuesta.body.singleResult.errors).toBeUndefined();
+          const pedido = respuesta.body.singleResult.data?.crearPedido;
+          expect(pedido).toBeDefined();
+          if (!pedido) return;
+
+          expect(pedido.estado).toBe('PENDIENTE');
+          expect(pedido.mesa).toBeNull();
+          expect(pedido.total).toBe(10600);
+
+          const { rows } = await db.query<{ mesa_id: number | null; estado: string }>(
+            'SELECT mesa_id, estado FROM pedidos WHERE id = $1',
+            [Number(pedido.id)],
+          );
+          expect(rows).toHaveLength(1);
+          expect(rows[0].mesa_id).toBeNull();
+          expect(rows[0].estado).toBe('PENDIENTE');
+        }
+      }
+    });
+  });
 });
