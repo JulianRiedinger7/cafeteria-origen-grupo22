@@ -64,6 +64,19 @@ const QUERY_PEDIDO_SIN_MESA = `
   }
 `;
 
+const QUERY_PEDIDO_CON_MESA = `
+  query SeguirPedidoConMesa($id: ID!) {
+    pedido(id: $id) {
+      id
+      estado
+      mesa {
+        id
+        numero
+      }
+    }
+  }
+`;
+
 describe('Resolvers · Query.pedido(id) y Pedido.mesa (F5)', () => {
   beforeAll(async () => {
     await inicializarBase();
@@ -129,6 +142,80 @@ describe('Resolvers · Query.pedido(id) y Pedido.mesa (F5)', () => {
             precio: 2500,
           },
         });
+      }
+    });
+  });
+
+  describe('CA-2: Pedido.mesa tiene su propio resolver', () => {
+    test('CA-2: Pedido.mesa resuelve la mesa solo cuando se solicita y devuelve null si no tiene mesa', async () => {
+      const server = crearServidorApollo();
+      const muffinId = await obtenerProductoIdPorNombre('Muffin de chocolate');
+      const { rows: mesas } = await db.query<{ id: number }>(
+        'SELECT id FROM mesas WHERE numero = 4',
+      );
+      const mesa4Id = mesas[0].id;
+
+      const conMesa = await pedidos.crearPedido({
+        mesaId: mesa4Id,
+        items: [{ productoId: muffinId, cantidad: 1 }],
+      });
+      const sinMesa = await pedidos.crearPedido({
+        mesaId: null,
+        items: [{ productoId: muffinId, cantidad: 1 }],
+      });
+
+      const { resultado: resConMesa, consultas: sqlConMesa } = await db.contarConsultas(() =>
+        server.executeOperation<{ pedido: PedidoSeguimientoPrueba | null }>(
+          {
+            operationName: 'SeguirPedidoConMesa',
+            query: QUERY_PEDIDO_CON_MESA,
+            variables: { id: String(conMesa.pedido.id) },
+          },
+          { contextValue: contextoAnonimo() },
+        ),
+      );
+
+      expect(resConMesa.body.kind).toBe('single');
+      if (resConMesa.body.kind === 'single') {
+        expect(resConMesa.body.singleResult.errors).toBeUndefined();
+        expect(resConMesa.body.singleResult.data?.pedido?.mesa).toEqual({
+          id: String(mesa4Id),
+          numero: 4,
+        });
+      }
+      expect(sqlConMesa).toBe(3);
+
+      const { resultado: resSinCampoMesa, consultas: sqlSinCampoMesa } = await db.contarConsultas(
+        () =>
+          server.executeOperation<{ pedido: PedidoSeguimientoPrueba | null }>(
+            {
+              operationName: 'SeguirPedido',
+              query: QUERY_PEDIDO_SIN_MESA,
+              variables: { id: String(conMesa.pedido.id) },
+            },
+            { contextValue: contextoAnonimo() },
+          ),
+      );
+
+      expect(resSinCampoMesa.body.kind).toBe('single');
+      if (resSinCampoMesa.body.kind === 'single') {
+        expect(resSinCampoMesa.body.singleResult.errors).toBeUndefined();
+      }
+      expect(sqlSinCampoMesa).toBe(2);
+
+      const resSinMesa = await server.executeOperation<{ pedido: PedidoSeguimientoPrueba | null }>(
+        {
+          operationName: 'SeguirPedidoConMesa',
+          query: QUERY_PEDIDO_CON_MESA,
+          variables: { id: String(sinMesa.pedido.id) },
+        },
+        { contextValue: contextoAnonimo() },
+      );
+
+      expect(resSinMesa.body.kind).toBe('single');
+      if (resSinMesa.body.kind === 'single') {
+        expect(resSinMesa.body.singleResult.errors).toBeUndefined();
+        expect(resSinMesa.body.singleResult.data?.pedido?.mesa).toBeNull();
       }
     });
   });
