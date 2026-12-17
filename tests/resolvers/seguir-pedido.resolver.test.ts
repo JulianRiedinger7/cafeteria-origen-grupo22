@@ -219,4 +219,52 @@ describe('Resolvers · Query.pedido(id) y Pedido.mesa (F5)', () => {
       }
     });
   });
+
+  describe('CA-3: id inválido devuelve BAD_USER_INPUT', () => {
+    test('CA-3: rechaza id no entero positivo con BAD_USER_INPUT', async () => {
+      const server = crearServidorApollo();
+
+      for (const idInvalido of ['', '0', '-3', 'abc']) {
+        const respuesta = await server.executeOperation(
+          {
+            operationName: 'SeguirPedido',
+            query: QUERY_PEDIDO_SIN_MESA,
+            variables: { id: idInvalido },
+          },
+          { contextValue: contextoAnonimo() },
+        );
+
+        expect(respuesta.body.kind).toBe('single');
+        if (respuesta.body.kind === 'single') {
+          expect(respuesta.body.singleResult.data?.pedido ?? null).toBeNull();
+          const err = respuesta.body.singleResult.errors?.[0];
+          expect(err?.extensions?.code).toBe('BAD_USER_INPUT');
+          expect(err?.message).toBe('El id del pedido debe ser un número entero positivo.');
+        }
+      }
+    });
+  });
+
+  describe('CA-4: pedido inexistente devuelve NOT_FOUND', () => {
+    test('CA-4: devuelve NOT_FOUND cuando el pedido no existe', async () => {
+      const server = crearServidorApollo();
+
+      const respuesta = await server.executeOperation(
+        {
+          operationName: 'SeguirPedido',
+          query: QUERY_PEDIDO_SIN_MESA,
+          variables: { id: '99999' },
+        },
+        { contextValue: contextoAnonimo() },
+      );
+
+      expect(respuesta.body.kind).toBe('single');
+      if (respuesta.body.kind === 'single') {
+        expect(respuesta.body.singleResult.data?.pedido ?? null).toBeNull();
+        const err = respuesta.body.singleResult.errors?.[0];
+        expect(err?.extensions?.code).toBe('NOT_FOUND');
+        expect(err?.message).toBe('Pedido no encontrado.');
+      }
+    });
+  });
 });
