@@ -1,37 +1,33 @@
-# Spec 020 — Migración `index.html` / `app.js` al cliente GraphQL compartido y E2E del cliente
+﻿# Spec 020 — Migración `index.html` / `app.js` al cliente GraphQL compartido y E2E del cliente
 
 - **Rama:** `feat/020-migracion-index-app-e2e` (desde `dev`)
 - **Responsable:** Integrante 2
-- **Revisor:** Integrante 1
+- **Revisor:** Equipo (revisión en PR hacia `dev`)
 - **Estado:** Borrador
 
 ## 1. Resumen y objetivo
 
 Migrar el sitio público (`src/public/index.html` y `src/public/js/app.js`) para que deje de consumir las rutas REST `/api/productos`, `/api/productos/variedades`, `/api/pedidos` y `/api/comentarios`, y pase a usar exclusivamente `POST /graphql` a través del cliente compartido `window.OrigenGraphQL` (`src/public/js/graphql.js`, spec 019).
 
-El recorrido del cliente queda cubierto punta a punta con Playwright en `tests/e2e/cliente-pedido.spec.ts`: cargar catálogo y orígenes, filtrar, armar carrito, enviar pedido y publicar una reseña. Como el esquema actual aún no expone la creación de pedidos, esta spec agrega la operación `Mutation.crearPedido` reutilizando `src/services/pedidos.service.ts` (sin duplicar lógica de negocio).
+El recorrido del cliente queda cubierto punta a punta con Playwright en `tests/e2e/cliente-pedido.spec.ts`: cargar catálogo y orígenes, filtrar, armar carrito, enviar pedido y publicar una reseña.
 
+> **Alineación con esquema real:** esta spec usa el contrato GraphQL ya existente. `crearPedido` se consume como `mutation CrearPedido($input: NuevoPedidoInput!) { crearPedido(input: $input) { ... } }` (`mesaId` opcional, `items[].productoId`, `items[].cantidad`), y la respuesta incluye `id`, `estado`, `total`, `creadoEn`, `mesa { id numero }`, `items { cantidad subtotal producto { id nombre precio } }`. No se cambia el esquema ni se duplica lógica de negocio.
 > **Alcance:** no se eliminan las rutas REST legacy en esta spec (las usa temporalmente `barra.html` y suites del TP4). El objetivo es que `app.js` ya no las invoque. La migración de `barra.html` pertenece al carril del Integrante 3.
 
 ## 2. Fragmento de esquema SDL
 
-Agregar en `src/graphql/schema.graphql` y ejecutar `npm run codegen`:
+No se modifica `src/graphql/schema.graphql`. Operaciones consumidas (contrato existente):
 
 ```graphql
-type PedidoItem {
-  productoId: ID!
-  nombre: String!
-  cantidad: Int!
-  precioUnitario: Int!
-}
+# Query.productos(tipo: TipoProducto, variedad: String, q: String): [Producto!]!
+# Query.variedades: [String!]!
+# Query.resenias: [Resena!]!
+# Mutation.crearResena(autor: String!, texto: String!, calificacion: Int!): Resena!
+# Mutation.crearPedido(input: NuevoPedidoInput!): Pedido!
 
-type Pedido {
-  id: ID!
-  mesa: String!
-  cliente: String!
-  estado: String!
-  total: Int!
-  items: [PedidoItem!]!
+input NuevoPedidoInput {
+  mesaId: Int
+  items: [ItemPedidoInput!]!
 }
 
 input ItemPedidoInput {
@@ -39,36 +35,32 @@ input ItemPedidoInput {
   cantidad: Int!
 }
 
-extend type Mutation {
-  """Crea un pedido público calculando el total en el servidor."""
-  crearPedido(mesa: String!, cliente: String!, items: [ItemPedidoInput!]!): Pedido!
+type Pedido {
+  id: ID!
+  mesa: Mesa
+  estado: EstadoPedido!
+  items: [ItemPedido!]!
+  total: Int!
+  creadoEn: String!
 }
-```
-
-Operaciones ya existentes que consume `app.js` (sin modificar):
-
-```graphql
-# Query.productos(tipo: TipoProducto, variedad: String, q: String): [Producto!]!
-# Query.variedades: [String!]!
-# Query.resenias: [Resena!]!
-# Mutation.crearResena(autor: String!, texto: String!, calificacion: Int!): Resena!
 ```
 
 ## 3. Criterios de aceptación
 
 Cada criterio se convierte en al menos un test cuyo nombre referencia el código `CA-X`.
 
-- **CA-1 (Nueva operación `crearPedido`):**
-  - Dado el esquema actual sin operaciones de pedido, cuando se agrega `Pedido`, `PedidoItem`, `ItemPedidoInput` y `Mutation.crearPedido`, entonces `npm run codegen` regenera `src/graphql/generados/resolvers-types.ts`, `npm run typecheck` pasa sin `any` y el resolver valida la entrada con Zod y delega en `pedidos.service.crear`.
-  - Dado `{ mesa: "4", cliente: "Ana", items: [{ productoId: "1", cantidad: 2 }] }`, cuando se ejecuta `crearPedido`, entonces devuelve `id`, `mesa`, `cliente`, `estado: "abierto"`, `total` calculado por `calcularPrecio()` en servidor y `items` con `nombre` y `precioUnitario`, sin llamadas REST.
+- **CA-1 (Pedido por GraphQL con contrato real):**
+  - Dado `src/public/js/app.js` migrado, cuando se envía `#form-pedido` con al menos un item, entonces ejecuta la operación nombrada `CrearPedido` con `variables: { input: { mesaId, items } }` (sin `mesa`/`cliente` como strings del REST legacy) usando `OrigenGraphQL.ejecutar`.
+  - Dado el input, cuando el usuario ingresa mesa numérica, entonces `mesaId` se envía como entero positivo; si la mesa está vacía, se envía `mesaId: null` (retiro en barra). Cada item se envía como `{ productoId: String(id), cantidad: Number(cantidad) }`.
+  - Dado el pedido creado por el servidor, cuando la mutación responde, entonces el frontend muestra en `#pedido-feedback` el id y total devueltos (`data.crearPedido.id`, `data.crearPedido.total`) y menciona la mesa cuando `crearPedido.mesa.numero` existe; limpia el carrito y resetea el formulario.
 
 - **CA-2 (`index.html` + catálogo por GraphQL):**
   - Dado `src/public/index.html` servido por Express, cuando se inspecciona el HTML, entonces carga `/js/csrf.js`, luego `/js/graphql.js` y recién después `/js/app.js`, sin `<script>` inline ni atributos `on*`.
   - Dado `app.js` inicializado, cuando carga el menú, entonces ejecuta **una sola operación nombrada** `DatosCatalogo` que pide `productos(tipo, variedad, q)` y `variedades`, pasando los filtros únicamente por `variables`; mapea los chips `""|espresso|filtrado|pasteleria` a `null|ESPRESSO|FILTRADO|PASTELERIA`, puebla `#filtro-variedad` con el resultado de `variedades` y no emite peticiones a `/api/productos*`.
 
-- **CA-3 (Carrito y pedido por GraphQL):**
-  - Dado productos renderizados y items en `#carrito`, cuando se envía `#form-pedido` con mesa y cliente válidos, entonces `app.js` ejecuta la operación nombrada `CrearPedido` con `variables` (`mesa`, `cliente`, `items: [{ productoId, cantidad }]`), muestra en `#pedido-feedback` el mensaje `"¡Pedido #<id> recibido! Total <moneda>. Te atendemos en la mesa <mesa>."`, limpia el carrito y resetea el formulario.
-  - Cuando el servidor devuelve `BAD_USER_INPUT` o `NOT_FOUND`, entonces muestra el mensaje en castellano en `#pedido-feedback` con `is-error` y conserva el carrito para corregirlo.
+- **CA-3 (Carrito y errores de pedido):**
+  - Dado productos renderizados y items en `#carrito`, cuando el usuario agrega/quita/cambia cantidad, entonces el estado del carrito y `localStorage` (`origen.carrito`) se actualizan y el resumen refleja subtotal/total local.
+  - Cuando el servidor devuelve `BAD_USER_INPUT` o `ErrorGraphQL`, entonces muestra el mensaje en castellano en `#pedido-feedback` con `is-error` y conserva el carrito para corregirlo.
 
 - **CA-4 (Reseñas por GraphQL):**
   - Dado el sitio cargado, cuando se listan reseñas, entonces ejecuta la operación nombrada `Resenas` (`Query.resenias`) y renderiza autor, estrellas y texto; no llama a `/api/comentarios`.
@@ -87,11 +79,9 @@ Cada criterio se convierte en al menos un test cuyo nombre referencia el código
 
 | Escenario | `extensions.code` / `ErrorGraphQL.code` | Mensaje esperado (castellano) |
 |---|---|---|
-| `mesa` vacía o > 10 caracteres | `BAD_USER_INPUT` | `"La mesa debe tener entre 1 y 10 caracteres."` |
-| `cliente` vacío o < 2 caracteres | `BAD_USER_INPUT` | `"El nombre del cliente debe tener entre 2 y 40 caracteres."` |
-| Carrito vacío o más de 50 items | `BAD_USER_INPUT` | `"El pedido debe tener entre 1 y 50 items."` |
-| `cantidad` 0, negativa, decimal o > 99 | `BAD_USER_INPUT` | `"La cantidad debe ser un entero entre 1 y 99."` |
-| `productoId` inexistente o inactivo | `NOT_FOUND` | `"Uno de los productos del pedido no existe."` |
+| Input de pedido inválido (Zod/schema actual) | `BAD_USER_INPUT` | Mensaje de validación en castellano devuelto por el servidor |
+| Producto inexistente/inactivo en pedido | `BAD_USER_INPUT` | `"Uno o más productos no existen o no están disponibles."` (o mensaje actual del resolver) |
+| Mesa inexistente | `BAD_USER_INPUT` | `"La mesa indicada no existe."` |
 | Gateway devuelve HTTP `413` (Falla 32) | `PAYLOAD_TOO_LARGE` | `"La petición supera el tamaño máximo permitido."` |
 | Falta o vence `X-CSRF-Token` (Falla 8) | `CSRF_INVALID` | `"Token anti-CSRF inválido o ausente."` |
 | `Origin`/`Referer` no permitido (Falla 32) | `CSRF_ORIGIN_INVALID` | `"Origen de la petición no permitido."` |
@@ -100,11 +90,10 @@ Cada criterio se convierte en al menos un test cuyo nombre referencia el código
 
 ## 5. Seguridad y consideraciones
 
-- **Sin inyección GraphQL:** las operaciones `DatosCatalogo`, `CrearPedido`, `Resenas` y `CrearResena` son constantes; el valor de los chips, búsqueda, mesa, cliente, items y reseña viaja solo por `variables`.
+- **Sin inyección GraphQL:** las operaciones `DatosCatalogo`, `CrearPedido`, `Resenas` y `CrearResena` son constantes; el valor de los chips, búsqueda, mesa, items y reseña viaja solo por `variables`.
 - **Sin XSS (Fallas 5–7 TP4):** eliminar `setHtml`, `raw` y `insertAdjacentHTML` de `app.js`; `npm run check:security` debe seguir en `37/37`.
-- **CSRF (Falla 8 TP4 + spec 015):** `graphql.js` agrega `X-CSRF-Token` a `POST /graphql` y reintenta una sola vez ante `CSRF_INVALID`; `app.js` no accede a `window.OrigenCsrf.api` ni construye headers CSRF.
+- **CSRF (Falla 8 TP4 + spec 015):** `graphql.js` envía `X-CSRF-Token` y reintenta una vez ante `CSRF_INVALID`; `app.js` no accede a `window.OrigenCsrf.api` ni construye headers CSRF.
 - **CSP:** `index.html` sin inline scripts ni handlers `onclick`/`onchange`, compatible con `script-src 'self'`.
-- **Validación Zod en resolver:** `crearPedido` valida tipos y rangos antes de tocar la base; `calcularPrecio()` sigue siendo la única fuente del total (regla de negocio en servidor).
-- **SQL parametrizado:** `pedidos.service.ts` usa `$1, $2, ...`; no se concatenan entradas del usuario.
-- **Sin N+1:** `crearPedido` devuelve un solo pedido con sus items; no requiere DataLoaders. Si luego se agrega listado, usar `src/graphql/loaders.ts`.
+- **Contrato real:** el frontend se adapta al esquema existente (`NuevoPedidoInput`/`mesaId`); no se cambia `schema.graphql` ni se relaja la validación del resolver.
+- **SQL parametrizado / negocio:** el resolver existente valida con Zod y delega en `pedidos.service.crearPedido` + `calcularPrecio()`.
 - **Alcance ético:** la verificación E2E y de seguridad se ejecuta solo contra `localhost`.
