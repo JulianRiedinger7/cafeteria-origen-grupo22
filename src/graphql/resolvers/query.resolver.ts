@@ -63,6 +63,14 @@ const esquemaIdProducto = z.object({
     .positive('El id del producto debe ser un número entero positivo.'),
 });
 
+const esquemaIdPedido = z.object({
+  id: z
+    .string({ error: 'El id del pedido debe ser un número entero positivo.' })
+    .trim()
+    .regex(/^[1-9]\d*$/, 'El id del pedido debe ser un número entero positivo.')
+    .transform((valor) => Number(valor)),
+});
+
 export const queryResolvers: Pick<Resolvers, 'Query'> = {
   Query: {
     salud: () => 'ok',
@@ -87,8 +95,11 @@ export const queryResolvers: Pick<Resolvers, 'Query'> = {
     },
 
     pedido: async (_parent, args) => {
-      const pedido = await pedidos.obtenerPedidoPorId(Number(args.id));
-      if (!pedido) return null;
+      const { id } = validarConZod(esquemaIdPedido, args);
+      const pedido = await pedidos.obtenerPedidoPorId(id);
+      if (!pedido) {
+        throw errorNoEncontrado('Pedido no encontrado.');
+      }
       return mapearPedidoGraphql(pedido);
     },
 
