@@ -10,6 +10,9 @@ const config: CodegenConfig = {
         useTypeImports: true,
         strictScalars: true,
         maybeValue: 'T | null | undefined',
+        mappers: {
+          Pedido: '../mappers/pedido.mapper#PedidoPadreGraphql',
+        },
       },
     },
   },

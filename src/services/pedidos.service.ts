@@ -1,6 +1,14 @@
 import * as db from '../db';
 import { calcularPrecio } from '../catalogo';
-import type { Mesa, Pedido, PedidoConItems, PedidoItem, Producto, ProductoConPrecio } from '../tipos';
+import type {
+  Mesa,
+  Numerico,
+  Pedido,
+  PedidoConItems,
+  PedidoItem,
+  Producto,
+  ProductoConPrecio,
+} from '../tipos';
 
 /** Un renglón del pedido, tal como llega en el cuerpo de la petición. */
 export interface ItemPedido {
@@ -145,7 +153,7 @@ export interface ItemPedidoDetalle {
 
 export interface PedidoDetalle {
   pedido: Pedido;
-  mesa: Mesa | null;
+  mesa?: Mesa | null;
   items: ItemPedidoDetalle[];
 }
 
@@ -233,4 +241,74 @@ export async function crearPedido({ mesaId, items }: CrearPedidoInput): Promise<
     mesa,
     items: itemsDetalle,
   };
+}
+
+interface FilaItemConProducto extends Producto {
+  item_cantidad: number;
+  item_precio_unitario: Numerico;
+  producto_id_ref: number;
+}
+
+/**
+ * Obtiene un pedido por su id con sus ítems y productos calculados (F5).
+ * No consulta `mesas`: `Pedido.mesa` se resuelve bajo demanda en su propio resolver.
+ */
+export async function obtenerPedidoPorId(id: number): Promise<PedidoDetalle | null> {
+  const { rows: pedidos } = await db.query<Pedido>(
+    'SELECT * FROM pedidos WHERE id = $1',
+    [id],
+  );
+  const pedido = pedidos[0];
+  if (!pedido) return null;
+
+  const { rows: filasItems } = await db.query<FilaItemConProducto>(
+    `SELECT pr.*,
+            pi.producto_id AS producto_id_ref,
+            pi.cantidad AS item_cantidad,
+            pi.precio_unitario AS item_precio_unitario
+       FROM pedido_items pi
+       JOIN productos pr ON pr.id = pi.producto_id
+      WHERE pi.pedido_id = $1
+      ORDER BY pi.id`,
+    [id],
+  );
+
+  const items: ItemPedidoDetalle[] = filasItems.map((fila) => {
+    const productoBase: Producto = {
+      id: fila.producto_id_ref,
+      nombre: fila.nombre,
+      tipo: fila.tipo,
+      variedad: fila.variedad,
+      tamano: fila.tamano,
+      gramos: fila.gramos,
+      precio_base: fila.precio_base,
+      precio_por_gramo: fila.precio_por_gramo,
+      descripcion: fila.descripcion,
+      activo: fila.activo,
+    };
+    const producto: ProductoConPrecio = {
+      ...productoBase,
+      precio: calcularPrecio(productoBase),
+    };
+    const precioUnitario = Math.round(Number(fila.item_precio_unitario));
+    return {
+      producto,
+      cantidad: fila.item_cantidad,
+      subtotal: precioUnitario * fila.item_cantidad,
+    };
+  });
+
+  return {
+    pedido,
+    items,
+  };
+}
+
+/** Busca una mesa por su id (para el resolver `Pedido.mesa`). */
+export async function obtenerMesaPorId(id: number): Promise<Mesa | null> {
+  const { rows } = await db.query<Mesa>(
+    'SELECT id, numero FROM mesas WHERE id = $1',
+    [id],
+  );
+  return rows[0] || null;
 }

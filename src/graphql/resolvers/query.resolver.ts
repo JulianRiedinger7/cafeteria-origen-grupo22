@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import * as catalogo from '../../services/catalogo.service';
 import * as comentarios from '../../services/comentarios.service';
+import * as pedidos from '../../services/pedidos.service';
 import * as reportes from '../../services/reportes.service';
 import * as usuarios from '../../services/usuarios.service';
 import {
   TipoProducto as TipoProductoGraphql,
   type Resolvers,
 } from '../generados/resolvers-types';
+import { mapearPedidoGraphql } from '../mappers/pedido.mapper';
 import {
   mapearProductoGraphql,
   tipoProductoGraphqlADb,
@@ -61,6 +63,14 @@ const esquemaIdProducto = z.object({
     .positive('El id del producto debe ser un número entero positivo.'),
 });
 
+const esquemaIdPedido = z.object({
+  id: z
+    .string({ error: 'El id del pedido debe ser un número entero positivo.' })
+    .trim()
+    .regex(/^[1-9]\d*$/, 'El id del pedido debe ser un número entero positivo.')
+    .transform((valor) => Number(valor)),
+});
+
 export const queryResolvers: Pick<Resolvers, 'Query'> = {
   Query: {
     salud: () => 'ok',
@@ -82,6 +92,15 @@ export const queryResolvers: Pick<Resolvers, 'Query'> = {
         throw errorNoEncontrado('Producto no encontrado.');
       }
       return mapearProductoGraphql(producto);
+    },
+
+    pedido: async (_parent, args) => {
+      const { id } = validarConZod(esquemaIdPedido, args);
+      const pedido = await pedidos.obtenerPedidoPorId(id);
+      if (!pedido) {
+        throw errorNoEncontrado('Pedido no encontrado.');
+      }
+      return mapearPedidoGraphql(pedido);
     },
 
     variedades: async () => {

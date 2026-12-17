@@ -101,6 +101,9 @@ type Query {
   """Obtiene un producto activo del catǭlogo por su identificador."""
   producto(id: ID!): Producto!
 
+  """Obtiene un pedido por su identificador (público: conocer el id alcanza)."""
+  pedido(id: ID!): Pedido
+
   """Lista las variedades (or��genes) disponibles ordenadas alfabǸticamente."""
   variedades: [String!]!
 

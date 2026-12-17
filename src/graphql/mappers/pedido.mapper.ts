@@ -2,10 +2,20 @@ import type { Mesa as MesaDb } from '../../tipos';
 import type { PedidoDetalle } from '../../services/pedidos.service';
 import {
   EstadoPedido,
+  type ItemPedido as ItemPedidoGraphql,
   type Mesa as MesaGraphql,
-  type Pedido as PedidoGraphql,
 } from '../generados/resolvers-types';
 import { mapearProductoGraphql } from './producto.mapper';
+
+export interface PedidoPadreGraphql {
+  id: string;
+  mesaId: number | null;
+  mesa?: MesaGraphql | null;
+  estado: EstadoPedido;
+  items: ItemPedidoGraphql[];
+  total: number;
+  creadoEn: string;
+}
 
 const MAPA_ESTADO_DB_A_GQL: Record<string, EstadoPedido> = {
   PENDIENTE: EstadoPedido.Pendiente,
@@ -26,10 +36,13 @@ export function mapearMesaGraphql(mesa: MesaDb): MesaGraphql {
   };
 }
 
-export function mapearPedidoGraphql(detalle: PedidoDetalle): PedidoGraphql {
+export function mapearPedidoGraphql(detalle: PedidoDetalle): PedidoPadreGraphql {
   return {
     id: String(detalle.pedido.id),
-    mesa: detalle.mesa ? mapearMesaGraphql(detalle.mesa) : null,
+    mesaId: detalle.pedido.mesa_id ?? null,
+    ...(detalle.mesa !== undefined
+      ? { mesa: detalle.mesa ? mapearMesaGraphql(detalle.mesa) : null }
+      : {}),
     estado: estadoPedidoDbAGraphql(detalle.pedido.estado),
     items: detalle.items.map((item) => ({
       producto: mapearProductoGraphql(item.producto),

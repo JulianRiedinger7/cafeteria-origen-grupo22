@@ -1,6 +1,7 @@
 import type { Resolvers } from '../generados/resolvers-types';
 import { queryResolvers } from './query.resolver';
 import { mutationResolvers } from './mutation.resolver';
+import { pedidoResolvers } from './pedido.resolver';
 
 /**
  * Mapa raíz de resolvers tipado con GraphQL Code Generator.
@@ -9,4 +10,5 @@ import { mutationResolvers } from './mutation.resolver';
 export const resolvers: Resolvers = {
   ...queryResolvers,
   ...mutationResolvers,
+  ...pedidoResolvers,
 };
