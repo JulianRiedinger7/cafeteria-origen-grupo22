@@ -1,0 +1,199 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import * as db from '../../src/db';
+import { inicializarBase, sembrarDatosPrueba } from '../../src/inicializar';
+import * as pedidos from '../../src/services/pedidos.service';
+import type { ContextoGraphQL } from '../../src/graphql/contexto';
+import { crearLoaders } from '../../src/graphql/loaders';
+import { crearServidorApollo } from '../../src/graphql/servidor';
+import type { Rol } from '../../src/tipos';
+
+interface PedidoColaPrueba {
+  id: string;
+  estado: 'PENDIENTE' | 'EN_PREPARACION' | 'LISTO' | 'ENTREGADO' | 'CANCELADO';
+  total: number;
+  mesa: {
+    id: string;
+    numero: number;
+  } | null;
+  items: Array<{
+    cantidad: number;
+    subtotal: number;
+    producto: {
+      id: string;
+      nombre: string;
+    };
+  }>;
+}
+
+function contextoConRol(rol: Rol | null): ContextoGraphQL {
+  return {
+    usuario: rol
+      ? { id: 10, username: `test_${rol}`, rol, nombre: `Usuario ${rol}` }
+      : null,
+    loaders: crearLoaders(),
+  };
+}
+
+async function obtenerProductoIdPorNombre(nombre: string): Promise<number> {
+  const { rows } = await db.query<{ id: number }>(
+    'SELECT id FROM productos WHERE nombre = $1',
+    [nombre],
+  );
+  if (!rows[0]) {
+    throw new Error(`Producto no encontrado en test: ${nombre}`);
+  }
+  return rows[0].id;
+}
+
+async function obtenerMesaIdPorNumero(numero: number): Promise<number> {
+  const { rows } = await db.query<{ id: number }>(
+    'SELECT id FROM mesas WHERE numero = $1',
+    [numero],
+  );
+  if (!rows[0]) {
+    throw new Error(`Mesa no encontrada en test: ${numero}`);
+  }
+  return rows[0].id;
+}
+
+const QUERY_PEDIDOS = `
+  query PedidosCola($mesaId: Int, $estado: EstadoPedido) {
+    pedidos(mesaId: $mesaId, estado: $estado) {
+      id
+      estado
+      total
+      mesa {
+        id
+        numero
+      }
+      items {
+        cantidad
+        subtotal
+        producto {
+          id
+          nombre
+        }
+      }
+    }
+  }
+`;
+
+describe('Resolvers · Cola de la barra (F6)', () => {
+  beforeAll(async () => {
+    await inicializarBase();
+  });
+
+  afterAll(async () => {
+    await db.cerrarBase();
+  });
+
+  describe('CA-1: autorización de Query.pedidos', () => {
+    test('CA-1: rechaza anónimo con UNAUTHENTICATED y cliente con FORBIDDEN', async () => {
+      const server = crearServidorApollo();
+
+      const resAnon = await server.executeOperation(
+        { operationName: 'PedidosCola', query: QUERY_PEDIDOS },
+        { contextValue: contextoConRol(null) },
+      );
+      expect(resAnon.body.kind).toBe('single');
+      if (resAnon.body.kind === 'single') {
+        expect(resAnon.body.singleResult.errors?.[0]?.extensions?.code).toBe('UNAUTHENTICATED');
+      }
+
+      const resCliente = await server.executeOperation(
+        { operationName: 'PedidosCola', query: QUERY_PEDIDOS },
+        { contextValue: contextoConRol('cliente') },
+      );
+      expect(resCliente.body.kind).toBe('single');
+      if (resCliente.body.kind === 'single') {
+        expect(resCliente.body.singleResult.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+      }
+    });
+
+    test('CA-1: permite consultar pedidos a barista, mozo y admin', async () => {
+      const server = crearServidorApollo();
+
+      for (const rol of ['barista', 'mozo', 'admin'] as const) {
+        const res = await server.executeOperation<{ pedidos: PedidoColaPrueba[] }>(
+          { operationName: 'PedidosCola', query: QUERY_PEDIDOS },
+          { contextValue: contextoConRol(rol) },
+        );
+        expect(res.body.kind).toBe('single');
+        if (res.body.kind === 'single') {
+          expect(res.body.singleResult.errors).toBeUndefined();
+          expect(Array.isArray(res.body.singleResult.data?.pedidos)).toBe(true);
+        }
+      }
+    });
+  });
+
+  describe('CA-2: filtros mesaId y estado en Query.pedidos', () => {
+    test('CA-2: filtra por mesaId y estado y rechaza mesaId inválido con BAD_USER_INPUT', async () => {
+      await sembrarDatosPrueba();
+      const server = crearServidorApollo();
+      const muffinId = await obtenerProductoIdPorNombre('Muffin de chocolate');
+      const mesa1Id = await obtenerMesaIdPorNumero(1);
+      const mesa2Id = await obtenerMesaIdPorNumero(2);
+
+      const p1 = await pedidos.crearPedido({
+        mesaId: mesa1Id,
+        items: [{ productoId: muffinId, cantidad: 1 }],
+      });
+      const p2 = await pedidos.crearPedido({
+        mesaId: mesa2Id,
+        items: [{ productoId: muffinId, cantidad: 2 }],
+      });
+      await db.query("UPDATE pedidos SET estado = 'EN_PREPARACION' WHERE id = $1", [p2.pedido.id]);
+
+      const resPendientes = await server.executeOperation<{ pedidos: PedidoColaPrueba[] }>(
+        {
+          operationName: 'PedidosCola',
+          query: QUERY_PEDIDOS,
+          variables: { estado: 'PENDIENTE' },
+        },
+        { contextValue: contextoConRol('barista') },
+      );
+      expect(resPendientes.body.kind).toBe('single');
+      if (resPendientes.body.kind === 'single') {
+        expect(resPendientes.body.singleResult.errors).toBeUndefined();
+        const ids = resPendientes.body.singleResult.data?.pedidos.map((p) => p.id) ?? [];
+        expect(ids).toContain(String(p1.pedido.id));
+        expect(ids).not.toContain(String(p2.pedido.id));
+      }
+
+      const resCombinado = await server.executeOperation<{ pedidos: PedidoColaPrueba[] }>(
+        {
+          operationName: 'PedidosCola',
+          query: QUERY_PEDIDOS,
+          variables: { mesaId: mesa2Id, estado: 'EN_PREPARACION' },
+        },
+        { contextValue: contextoConRol('mozo') },
+      );
+      expect(resCombinado.body.kind).toBe('single');
+      if (resCombinado.body.kind === 'single') {
+        expect(resCombinado.body.singleResult.errors).toBeUndefined();
+        const lista = resCombinado.body.singleResult.data?.pedidos ?? [];
+        expect(lista).toHaveLength(1);
+        expect(lista[0].id).toBe(String(p2.pedido.id));
+        expect(lista[0].mesa).toEqual({ id: String(mesa2Id), numero: 2 });
+      }
+
+      for (const mesaInvalida of [0, -1]) {
+        const resInvalida = await server.executeOperation(
+          {
+            operationName: 'PedidosCola',
+            query: QUERY_PEDIDOS,
+            variables: { mesaId: mesaInvalida },
+          },
+          { contextValue: contextoConRol('barista') },
+        );
+        expect(resInvalida.body.kind).toBe('single');
+        if (resInvalida.body.kind === 'single') {
+          expect(resInvalida.body.singleResult.errors?.[0]?.extensions?.code).toBe(
+            'BAD_USER_INPUT',
+          );
+        }
+      }
+    });
+  });
+});
