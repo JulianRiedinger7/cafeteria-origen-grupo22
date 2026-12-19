@@ -78,6 +78,20 @@ const QUERY_PEDIDOS = `
   }
 `;
 
+const MUTATION_CAMBIAR_ESTADO = `
+  mutation CambiarEstadoPedido($id: ID!, $estado: EstadoPedido!) {
+    cambiarEstadoPedido(id: $id, estado: $estado) {
+      id
+      estado
+      total
+      mesa {
+        id
+        numero
+      }
+    }
+  }
+`;
+
 describe('Resolvers · Cola de la barra (F6)', () => {
   beforeAll(async () => {
     await inicializarBase();
@@ -193,6 +207,98 @@ describe('Resolvers · Cola de la barra (F6)', () => {
             'BAD_USER_INPUT',
           );
         }
+      }
+    });
+  });
+
+  describe('CA-3: autorización de Mutation.cambiarEstadoPedido', () => {
+    test('CA-3: rechaza anónimo con UNAUTHENTICATED y cliente/mozo con FORBIDDEN', async () => {
+      const server = crearServidorApollo();
+      const muffinId = await obtenerProductoIdPorNombre('Muffin de chocolate');
+      const creado = await pedidos.crearPedido({
+        mesaId: null,
+        items: [{ productoId: muffinId, cantidad: 1 }],
+      });
+
+      const resAnon = await server.executeOperation(
+        {
+          operationName: 'CambiarEstadoPedido',
+          query: MUTATION_CAMBIAR_ESTADO,
+          variables: { id: String(creado.pedido.id), estado: 'EN_PREPARACION' },
+        },
+        { contextValue: contextoConRol(null) },
+      );
+      expect(resAnon.body.kind).toBe('single');
+      if (resAnon.body.kind === 'single') {
+        expect(resAnon.body.singleResult.errors?.[0]?.extensions?.code).toBe('UNAUTHENTICATED');
+      }
+
+      for (const rol of ['cliente', 'mozo'] as const) {
+        const resProhibido = await server.executeOperation(
+          {
+            operationName: 'CambiarEstadoPedido',
+            query: MUTATION_CAMBIAR_ESTADO,
+            variables: { id: String(creado.pedido.id), estado: 'EN_PREPARACION' },
+          },
+          { contextValue: contextoConRol(rol) },
+        );
+        expect(resProhibido.body.kind).toBe('single');
+        if (resProhibido.body.kind === 'single') {
+          expect(resProhibido.body.singleResult.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+        }
+      }
+
+      const { rows } = await db.query<{ estado: string }>(
+        'SELECT estado FROM pedidos WHERE id = $1',
+        [creado.pedido.id],
+      );
+      expect(rows[0].estado).toBe('PENDIENTE');
+    });
+  });
+
+  describe('CA-4: transiciones válidas en Mutation.cambiarEstadoPedido', () => {
+    test('CA-4: barista avanza PENDIENTE -> EN_PREPARACION -> LISTO -> ENTREGADO y admin cancela desde PENDIENTE', async () => {
+      const server = crearServidorApollo();
+      const muffinId = await obtenerProductoIdPorNombre('Muffin de chocolate');
+
+      const pFlujo = await pedidos.crearPedido({
+        mesaId: null,
+        items: [{ productoId: muffinId, cantidad: 1 }],
+      });
+
+      for (const estado of ['EN_PREPARACION', 'LISTO', 'ENTREGADO'] as const) {
+        const res = await server.executeOperation<{ cambiarEstadoPedido: PedidoColaPrueba }>(
+          {
+            operationName: 'CambiarEstadoPedido',
+            query: MUTATION_CAMBIAR_ESTADO,
+            variables: { id: String(pFlujo.pedido.id), estado },
+          },
+          { contextValue: contextoConRol('barista') },
+        );
+        expect(res.body.kind).toBe('single');
+        if (res.body.kind === 'single') {
+          expect(res.body.singleResult.errors).toBeUndefined();
+          expect(res.body.singleResult.data?.cambiarEstadoPedido.estado).toBe(estado);
+        }
+      }
+
+      const pCancel = await pedidos.crearPedido({
+        mesaId: null,
+        items: [{ productoId: muffinId, cantidad: 1 }],
+      });
+
+      const resCancel = await server.executeOperation<{ cambiarEstadoPedido: PedidoColaPrueba }>(
+        {
+          operationName: 'CambiarEstadoPedido',
+          query: MUTATION_CAMBIAR_ESTADO,
+          variables: { id: String(pCancel.pedido.id), estado: 'CANCELADO' },
+        },
+        { contextValue: contextoConRol('admin') },
+      );
+      expect(resCancel.body.kind).toBe('single');
+      if (resCancel.body.kind === 'single') {
+        expect(resCancel.body.singleResult.errors).toBeUndefined();
+        expect(resCancel.body.singleResult.data?.cambiarEstadoPedido.estado).toBe('CANCELADO');
       }
     });
   });
