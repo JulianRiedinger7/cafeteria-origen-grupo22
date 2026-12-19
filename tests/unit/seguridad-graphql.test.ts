@@ -8,6 +8,7 @@ import {
   validarConZod,
 } from '../../src/graphql/seguridad';
 import type { ContextoGraphQL } from '../../src/graphql/contexto';
+import { crearLoaders } from '../../src/graphql/loaders';
 import type { Rol } from '../../src/tipos';
 
 function contextoConRol(rol: Rol | null): ContextoGraphQL {
@@ -15,7 +16,7 @@ function contextoConRol(rol: Rol | null): ContextoGraphQL {
     usuario: rol
       ? { id: 1, username: `usuario_${rol}`, rol, nombre: `Usuario ${rol}` }
       : null,
-    loaders: {},
+    loaders: crearLoaders(),
   };
 }
 
