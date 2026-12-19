@@ -302,4 +302,98 @@ describe('Resolvers · Cola de la barra (F6)', () => {
       }
     });
   });
+
+  describe('CA-5: transiciones inválidas, id inválido y pedido inexistente', () => {
+    test('CA-5: rechaza transiciones inválidas con BAD_USER_INPUT sin modificar el estado', async () => {
+      const server = crearServidorApollo();
+      const muffinId = await obtenerProductoIdPorNombre('Muffin de chocolate');
+
+      const creado = await pedidos.crearPedido({
+        mesaId: null,
+        items: [{ productoId: muffinId, cantidad: 1 }],
+      });
+
+      const resSalto = await server.executeOperation(
+        {
+          operationName: 'CambiarEstadoPedido',
+          query: MUTATION_CAMBIAR_ESTADO,
+          variables: { id: String(creado.pedido.id), estado: 'LISTO' },
+        },
+        { contextValue: contextoConRol('barista') },
+      );
+      expect(resSalto.body.kind).toBe('single');
+      if (resSalto.body.kind === 'single') {
+        expect(resSalto.body.singleResult.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT');
+        expect(resSalto.body.singleResult.errors?.[0]?.message).toBe(
+          'Transición de estado inválida: no se puede pasar de PENDIENTE a LISTO.',
+        );
+      }
+
+      await db.query("UPDATE pedidos SET estado = 'EN_PREPARACION' WHERE id = $1", [
+        creado.pedido.id,
+      ]);
+
+      const resCancelTardia = await server.executeOperation(
+        {
+          operationName: 'CambiarEstadoPedido',
+          query: MUTATION_CAMBIAR_ESTADO,
+          variables: { id: String(creado.pedido.id), estado: 'CANCELADO' },
+        },
+        { contextValue: contextoConRol('barista') },
+      );
+      expect(resCancelTardia.body.kind).toBe('single');
+      if (resCancelTardia.body.kind === 'single') {
+        expect(resCancelTardia.body.singleResult.errors?.[0]?.extensions?.code).toBe(
+          'BAD_USER_INPUT',
+        );
+        expect(resCancelTardia.body.singleResult.errors?.[0]?.message).toBe(
+          'Transición de estado inválida: no se puede pasar de EN_PREPARACION a CANCELADO.',
+        );
+      }
+
+      const { rows } = await db.query<{ estado: string }>(
+        'SELECT estado FROM pedidos WHERE id = $1',
+        [creado.pedido.id],
+      );
+      expect(rows[0].estado).toBe('EN_PREPARACION');
+    });
+
+    test('CA-5: rechaza id inválido con BAD_USER_INPUT y pedido inexistente con NOT_FOUND', async () => {
+      const server = crearServidorApollo();
+
+      for (const idInvalido of ['', '0', 'abc']) {
+        const res = await server.executeOperation(
+          {
+            operationName: 'CambiarEstadoPedido',
+            query: MUTATION_CAMBIAR_ESTADO,
+            variables: { id: idInvalido, estado: 'EN_PREPARACION' },
+          },
+          { contextValue: contextoConRol('barista') },
+        );
+        expect(res.body.kind).toBe('single');
+        if (res.body.kind === 'single') {
+          expect(res.body.singleResult.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT');
+          expect(res.body.singleResult.errors?.[0]?.message).toBe(
+            'El id del pedido debe ser un número entero positivo.',
+          );
+        }
+      }
+
+      const resNoEncontrado = await server.executeOperation(
+        {
+          operationName: 'CambiarEstadoPedido',
+          query: MUTATION_CAMBIAR_ESTADO,
+          variables: { id: '99999', estado: 'EN_PREPARACION' },
+        },
+        { contextValue: contextoConRol('barista') },
+      );
+      expect(resNoEncontrado.body.kind).toBe('single');
+      if (resNoEncontrado.body.kind === 'single') {
+        expect(resNoEncontrado.body.singleResult.errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
+        expect(resNoEncontrado.body.singleResult.errors?.[0]?.message).toBe(
+          'Pedido no encontrado.',
+        );
+      }
+    });
+  });
 });
