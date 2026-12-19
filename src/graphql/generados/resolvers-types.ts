@@ -1,5 +1,5 @@
 import type { GraphQLResolveInfo } from 'graphql';
-import type { PedidoPadreGraphql } from '../mappers/pedido.mapper';
+import type { MesaPadreGraphql, PedidoPadreGraphql } from '../mappers/pedido.mapper';
 import type { ContextoGraphQL } from '../contexto';
 export type Maybe<T> = T | null | undefined;
 export type InputMaybe<T> = T | null | undefined;
@@ -37,6 +37,12 @@ export type Mesa = {
   __typename?: 'Mesa';
   id: Scalars['ID']['output'];
   numero: Scalars['Int']['output'];
+  pedidos: Array<Pedido>;
+};
+
+
+export type MesaPedidosArgs = {
+  estado?: InputMaybe<EstadoPedido>;
 };
 
 export type Mutation = {
@@ -129,6 +135,8 @@ export type Query = {
   __typename?: 'Query';
   /** Obtiene un pedido por su identificador (público: conocer el id alcanza). */
   pedido?: Maybe<Pedido>;
+  /** Lista pedidos filtrando opcionalmente por mesaId y estado (solo BARISTA, MOZO, ADMIN). */
+  pedidos: Array<Pedido>;
   /** Obtiene un producto activo del catǭlogo por su identificador. */
   producto: Producto;
   /** Lista productos activos del catǭlogo aplicando filtros opcionales. */
@@ -150,6 +158,12 @@ export type Query = {
 
 export type QueryPedidoArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type QueryPedidosArgs = {
+  estado?: InputMaybe<EstadoPedido>;
+  mesaId?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -286,7 +300,7 @@ export type ResolversTypes = {
   Int: ResolverTypeWrapper<Scalars['Int']['output']>;
   ItemPedido: ResolverTypeWrapper<ItemPedido>;
   ItemPedidoInput: ItemPedidoInput;
-  Mesa: ResolverTypeWrapper<Mesa>;
+  Mesa: ResolverTypeWrapper<MesaPadreGraphql>;
   Mutation: ResolverTypeWrapper<Record<PropertyKey, never>>;
   NuevoPedidoInput: NuevoPedidoInput;
   Pedido: ResolverTypeWrapper<PedidoPadreGraphql>;
@@ -307,7 +321,7 @@ export type ResolversParentTypes = {
   Int: Scalars['Int']['output'];
   ItemPedido: ItemPedido;
   ItemPedidoInput: ItemPedidoInput;
-  Mesa: Mesa;
+  Mesa: MesaPadreGraphql;
   Mutation: Record<PropertyKey, never>;
   NuevoPedidoInput: NuevoPedidoInput;
   Pedido: PedidoPadreGraphql;
@@ -328,6 +342,7 @@ export type ItemPedidoResolvers<ContextType = ContextoGraphQL, ParentType extend
 export type MesaResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Mesa'] = ResolversParentTypes['Mesa']> = {
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   numero?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  pedidos?: Resolver<Array<ResolversTypes['Pedido']>, ParentType, ContextType, Partial<MesaPedidosArgs>>;
 };
 
 export type MutationResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
@@ -367,6 +382,7 @@ export type ProductoResolvers<ContextType = ContextoGraphQL, ParentType extends 
 
 export type QueryResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
   pedido?: Resolver<Maybe<ResolversTypes['Pedido']>, ParentType, ContextType, RequireFields<QueryPedidoArgs, 'id'>>;
+  pedidos?: Resolver<Array<ResolversTypes['Pedido']>, ParentType, ContextType, Partial<QueryPedidosArgs>>;
   producto?: Resolver<ResolversTypes['Producto'], ParentType, ContextType, RequireFields<QueryProductoArgs, 'id'>>;
   productos?: Resolver<Array<ResolversTypes['Producto']>, ParentType, ContextType, Partial<QueryProductosArgs>>;
   reportePorOrigen?: Resolver<Array<ResolversTypes['ReporteOrigen']>, ParentType, ContextType, Partial<QueryReportePorOrigenArgs>>;

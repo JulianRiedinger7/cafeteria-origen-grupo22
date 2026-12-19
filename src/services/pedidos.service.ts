@@ -244,9 +244,63 @@ export async function crearPedido({ mesaId, items }: CrearPedidoInput): Promise<
 }
 
 interface FilaItemConProducto extends Producto {
+  pedido_id_ref: number;
   item_cantidad: number;
   item_precio_unitario: Numerico;
   producto_id_ref: number;
+}
+
+function mapearFilaItemDetalle(fila: FilaItemConProducto): ItemPedidoDetalle {
+  const productoBase: Producto = {
+    id: fila.producto_id_ref,
+    nombre: fila.nombre,
+    tipo: fila.tipo,
+    variedad: fila.variedad,
+    tamano: fila.tamano,
+    gramos: fila.gramos,
+    precio_base: fila.precio_base,
+    precio_por_gramo: fila.precio_por_gramo,
+    descripcion: fila.descripcion,
+    activo: fila.activo,
+  };
+  const producto: ProductoConPrecio = {
+    ...productoBase,
+    precio: calcularPrecio(productoBase),
+  };
+  const precioUnitario = Math.round(Number(fila.item_precio_unitario));
+  return {
+    producto,
+    cantidad: fila.item_cantidad,
+    subtotal: precioUnitario * fila.item_cantidad,
+  };
+}
+
+async function cargarItemsDePedidos(
+  pedidoIds: number[],
+): Promise<Map<number, ItemPedidoDetalle[]>> {
+  const mapa = new Map<number, ItemPedidoDetalle[]>();
+  if (pedidoIds.length === 0) return mapa;
+
+  const { rows: filasItems } = await db.query<FilaItemConProducto>(
+    `SELECT pr.*,
+            pi.pedido_id AS pedido_id_ref,
+            pi.producto_id AS producto_id_ref,
+            pi.cantidad AS item_cantidad,
+            pi.precio_unitario AS item_precio_unitario
+       FROM pedido_items pi
+       JOIN productos pr ON pr.id = pi.producto_id
+      WHERE pi.pedido_id = ANY($1::int[])
+      ORDER BY pi.id`,
+    [pedidoIds],
+  );
+
+  for (const fila of filasItems) {
+    const lista = mapa.get(fila.pedido_id_ref) ?? [];
+    lista.push(mapearFilaItemDetalle(fila));
+    mapa.set(fila.pedido_id_ref, lista);
+  }
+
+  return mapa;
 }
 
 /**
@@ -261,47 +315,45 @@ export async function obtenerPedidoPorId(id: number): Promise<PedidoDetalle | nu
   const pedido = pedidos[0];
   if (!pedido) return null;
 
-  const { rows: filasItems } = await db.query<FilaItemConProducto>(
-    `SELECT pr.*,
-            pi.producto_id AS producto_id_ref,
-            pi.cantidad AS item_cantidad,
-            pi.precio_unitario AS item_precio_unitario
-       FROM pedido_items pi
-       JOIN productos pr ON pr.id = pi.producto_id
-      WHERE pi.pedido_id = $1
-      ORDER BY pi.id`,
-    [id],
-  );
-
-  const items: ItemPedidoDetalle[] = filasItems.map((fila) => {
-    const productoBase: Producto = {
-      id: fila.producto_id_ref,
-      nombre: fila.nombre,
-      tipo: fila.tipo,
-      variedad: fila.variedad,
-      tamano: fila.tamano,
-      gramos: fila.gramos,
-      precio_base: fila.precio_base,
-      precio_por_gramo: fila.precio_por_gramo,
-      descripcion: fila.descripcion,
-      activo: fila.activo,
-    };
-    const producto: ProductoConPrecio = {
-      ...productoBase,
-      precio: calcularPrecio(productoBase),
-    };
-    const precioUnitario = Math.round(Number(fila.item_precio_unitario));
-    return {
-      producto,
-      cantidad: fila.item_cantidad,
-      subtotal: precioUnitario * fila.item_cantidad,
-    };
-  });
-
+  const itemsPorPedido = await cargarItemsDePedidos([pedido.id]);
   return {
     pedido,
-    items,
+    items: itemsPorPedido.get(pedido.id) ?? [],
   };
+}
+
+export interface FiltrosPedidos {
+  mesaId?: number;
+  estado?: string;
+}
+
+/** Lista pedidos filtrando opcionalmente por `mesaId` y `estado` en orden FIFO (F6). */
+export async function listarPedidos(filtros: FiltrosPedidos = {}): Promise<PedidoDetalle[]> {
+  const condiciones: string[] = [];
+  const parametros: Array<number | string> = [];
+
+  if (filtros.mesaId !== undefined) {
+    parametros.push(filtros.mesaId);
+    condiciones.push(`mesa_id = $${parametros.length}`);
+  }
+  if (filtros.estado !== undefined) {
+    parametros.push(filtros.estado);
+    condiciones.push(`estado = $${parametros.length}`);
+  }
+
+  const sql =
+    'SELECT * FROM pedidos' +
+    (condiciones.length ? ` WHERE ${condiciones.join(' AND ')}` : '') +
+    ' ORDER BY id ASC';
+
+  const { rows: pedidos } = await db.query<Pedido>(sql, parametros);
+  if (pedidos.length === 0) return [];
+
+  const itemsPorPedido = await cargarItemsDePedidos(pedidos.map((p) => p.id));
+  return pedidos.map((pedido) => ({
+    pedido,
+    items: itemsPorPedido.get(pedido.id) ?? [],
+  }));
 }
 
 /** Busca una mesa por su id (para el resolver `Pedido.mesa`). */

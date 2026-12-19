@@ -5,6 +5,7 @@ import * as pedidos from '../../services/pedidos.service';
 import * as reportes from '../../services/reportes.service';
 import * as usuarios from '../../services/usuarios.service';
 import {
+  EstadoPedido as EstadoPedidoGraphql,
   TipoProducto as TipoProductoGraphql,
   type Resolvers,
 } from '../generados/resolvers-types';
@@ -71,6 +72,15 @@ const esquemaIdPedido = z.object({
     .transform((valor) => Number(valor)),
 });
 
+const esquemaFiltrosPedidos = z.object({
+  mesaId: z
+    .number({ error: 'El id de la mesa debe ser un número entero positivo.' })
+    .int('El id de la mesa debe ser un número entero positivo.')
+    .positive('El id de la mesa debe ser un número entero positivo.')
+    .nullish(),
+  estado: z.enum(EstadoPedidoGraphql).nullish(),
+});
+
 export const queryResolvers: Pick<Resolvers, 'Query'> = {
   Query: {
     salud: () => 'ok',
@@ -101,6 +111,16 @@ export const queryResolvers: Pick<Resolvers, 'Query'> = {
         throw errorNoEncontrado('Pedido no encontrado.');
       }
       return mapearPedidoGraphql(pedido);
+    },
+
+    pedidos: async (_parent, args, contexto) => {
+      exigirRol(contexto, ['barista', 'mozo', 'admin']);
+      const entrada = validarConZod(esquemaFiltrosPedidos, args);
+      const lista = await pedidos.listarPedidos({
+        mesaId: entrada.mesaId ?? undefined,
+        estado: entrada.estado ?? undefined,
+      });
+      return lista.map(mapearPedidoGraphql);
     },
 
     variedades: async () => {
