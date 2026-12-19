@@ -64,6 +64,7 @@ enum EstadoPedido {
 type Mesa {
   id: ID!
   numero: Int!
+  pedidos(estado: EstadoPedido): [Pedido!]!
 }
 
 type ItemPedido {
@@ -104,6 +105,9 @@ type Query {
   """Obtiene un pedido por su identificador (público: conocer el id alcanza)."""
   pedido(id: ID!): Pedido
 
+  """Lista pedidos filtrando opcionalmente por mesaId y estado (solo BARISTA, MOZO, ADMIN)."""
+  pedidos(mesaId: Int, estado: EstadoPedido): [Pedido!]!
+
   """Lista las variedades (or��genes) disponibles ordenadas alfabǸticamente."""
   variedades: [String!]!
 
@@ -141,6 +145,9 @@ type Mutation {
 
   """Crea un pedido nuevo con estado inicial PENDIENTE y total calculado por el servidor."""
   crearPedido(input: NuevoPedidoInput!): Pedido!
+
+  """Avanza o cancela el estado de un pedido según las transiciones válidas (solo BARISTA, ADMIN)."""
+  cambiarEstadoPedido(id: ID!, estado: EstadoPedido!): Pedido!
 
   """[TEST] Elimina datos de negocio para dejar la base en estado limpio."""
   resetear: Boolean!

@@ -98,6 +98,12 @@ export const esquemaNuevoPedidoInput = z.object({
     .max(20, 'El pedido no puede superar los 20 ítems.'),
 });
 
+const esquemaIdPedido = z
+  .string({ error: 'El id del pedido debe ser un número entero positivo.' })
+  .trim()
+  .regex(/^[1-9]\d*$/, 'El id del pedido debe ser un número entero positivo.')
+  .transform((valor) => Number(valor));
+
 function extraerIpCliente(req?: Request): string | undefined {
   if (!req) return undefined;
   return req.ip || req.socket?.remoteAddress || undefined;
@@ -196,6 +202,23 @@ export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
         });
         return mapearPedidoGraphql(creado);
       } catch (err) {
+        if (err instanceof pedidos.ErrorEntradaPedido) {
+          throw errorEntradaInvalida(err.message);
+        }
+        throw err;
+      }
+    },
+
+    cambiarEstadoPedido: async (_parent, args, contexto) => {
+      exigirRol(contexto, ['barista', 'admin']);
+      const id = validarConZod(esquemaIdPedido, args.id);
+      try {
+        const actualizado = await pedidos.cambiarEstadoPedido(id, args.estado);
+        return mapearPedidoGraphql(actualizado);
+      } catch (err) {
+        if (err instanceof pedidos.ErrorPedidoNoEncontrado) {
+          throw errorNoEncontrado(err.message);
+        }
         if (err instanceof pedidos.ErrorEntradaPedido) {
           throw errorEntradaInvalida(err.message);
         }

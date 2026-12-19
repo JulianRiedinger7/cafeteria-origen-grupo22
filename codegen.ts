@@ -11,6 +11,7 @@ const config: CodegenConfig = {
         strictScalars: true,
         maybeValue: 'T | null | undefined',
         mappers: {
+          Mesa: '../mappers/pedido.mapper#MesaPadreGraphql',
           Pedido: '../mappers/pedido.mapper#PedidoPadreGraphql',
         },
       },
