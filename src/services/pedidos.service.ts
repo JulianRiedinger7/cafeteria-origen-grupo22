@@ -356,6 +356,69 @@ export async function listarPedidos(filtros: FiltrosPedidos = {}): Promise<Pedid
   }));
 }
 
+export type EstadoPedidoDominio =
+  | 'PENDIENTE'
+  | 'EN_PREPARACION'
+  | 'LISTO'
+  | 'ENTREGADO'
+  | 'CANCELADO';
+
+export const TRANSICIONES_VALIDAS: Readonly<
+  Record<EstadoPedidoDominio, readonly EstadoPedidoDominio[]>
+> = {
+  PENDIENTE: ['EN_PREPARACION', 'CANCELADO'],
+  EN_PREPARACION: ['LISTO'],
+  LISTO: ['ENTREGADO'],
+  ENTREGADO: [],
+  CANCELADO: [],
+};
+
+export function esTransicionEstadoValida(actual: string, nuevo: string): boolean {
+  const permitidas = TRANSICIONES_VALIDAS[actual as EstadoPedidoDominio];
+  if (!permitidas) return false;
+  return permitidas.includes(nuevo as EstadoPedidoDominio);
+}
+
+/** Error de dominio cuando un pedido buscado por id no existe. */
+export class ErrorPedidoNoEncontrado extends Error {
+  constructor(mensaje = 'Pedido no encontrado.') {
+    super(mensaje);
+    this.name = 'ErrorPedidoNoEncontrado';
+  }
+}
+
+/** Cambia el estado de un pedido validando la máquina de estados (F6). */
+export async function cambiarEstadoPedido(
+  id: number,
+  nuevoEstado: EstadoPedidoDominio,
+): Promise<PedidoDetalle> {
+  const { rows: existentes } = await db.query<Pedido>(
+    'SELECT * FROM pedidos WHERE id = $1',
+    [id],
+  );
+  const actual = existentes[0];
+  if (!actual) {
+    throw new ErrorPedidoNoEncontrado('Pedido no encontrado.');
+  }
+
+  if (!esTransicionEstadoValida(actual.estado, nuevoEstado)) {
+    throw new ErrorEntradaPedido(
+      `Transición de estado inválida: no se puede pasar de ${actual.estado} a ${nuevoEstado}.`,
+    );
+  }
+
+  const { rows: actualizados } = await db.query<Pedido>(
+    'UPDATE pedidos SET estado = $1 WHERE id = $2 RETURNING *',
+    [nuevoEstado, id],
+  );
+  const pedido = actualizados[0];
+  const itemsPorPedido = await cargarItemsDePedidos([pedido.id]);
+  return {
+    pedido,
+    items: itemsPorPedido.get(pedido.id) ?? [],
+  };
+}
+
 /** Busca una mesa por su id (para el resolver `Pedido.mesa`). */
 export async function obtenerMesaPorId(id: number): Promise<Mesa | null> {
   const { rows } = await db.query<Mesa>(

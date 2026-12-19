@@ -203,6 +203,12 @@ export const mutationResolvers: Pick<Resolvers, 'Mutation'> = {
       }
     },
 
+    cambiarEstadoPedido: async (_parent, args, contexto) => {
+      exigirRol(contexto, ['barista', 'admin']);
+      const actualizado = await pedidos.cambiarEstadoPedido(Number(args.id), args.estado);
+      return mapearPedidoGraphql(actualizado);
+    },
+
     resetear: async () => {
       await resetearDatosPrueba();
       return true;

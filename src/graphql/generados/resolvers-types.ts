@@ -47,6 +47,8 @@ export type MesaPedidosArgs = {
 
 export type Mutation = {
   __typename?: 'Mutation';
+  /** Avanza o cancela el estado de un pedido según las transiciones válidas (solo BARISTA, ADMIN). */
+  cambiarEstadoPedido: Pedido;
   /** Cambia el rol de otro usuario (solo ADMIN; no permite auto-modificarse). */
   cambiarRol: Usuario;
   /** Crea un pedido nuevo con estado inicial PENDIENTE y total calculado por el servidor. */
@@ -65,6 +67,12 @@ export type Mutation = {
   resetear: Scalars['Boolean']['output'];
   /** [TEST] Carga datos iniciales deterministas para pruebas. */
   sembrar: Scalars['Boolean']['output'];
+};
+
+
+export type MutationCambiarEstadoPedidoArgs = {
+  estado: EstadoPedido;
+  id: Scalars['ID']['input'];
 };
 
 
@@ -346,6 +354,7 @@ export type MesaResolvers<ContextType = ContextoGraphQL, ParentType extends Reso
 };
 
 export type MutationResolvers<ContextType = ContextoGraphQL, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
+  cambiarEstadoPedido?: Resolver<ResolversTypes['Pedido'], ParentType, ContextType, RequireFields<MutationCambiarEstadoPedidoArgs, 'estado' | 'id'>>;
   cambiarRol?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationCambiarRolArgs, 'rol' | 'usuarioId'>>;
   crearPedido?: Resolver<ResolversTypes['Pedido'], ParentType, ContextType, RequireFields<MutationCrearPedidoArgs, 'input'>>;
   crearResena?: Resolver<ResolversTypes['Resena'], ParentType, ContextType, RequireFields<MutationCrearResenaArgs, 'autor' | 'calificacion' | 'texto'>>;
