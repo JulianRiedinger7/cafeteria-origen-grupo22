@@ -62,11 +62,11 @@ Reflexión de cada falla propia de GraphQL observada manualmente en `localhost`,
 
 
 ## Falla 30 — Autorización por campo ausente
-- **Qué es:** ...
-- **Cómo se observó en `localhost`:** ...
-- **Cómo se corrigió:** ...
-- **Qué test la cubre:** ...
-- **Qué cambiaría en un proyecto real:** ...
+- **Qué es:** En GraphQL, proteger solo las queries raíz (`Query.pedidos`) no alcanza si un tipo accesible desde otra query pública (`Query.pedido(id)`) expone una relación hacia esos mismos datos (`Pedido.mesa` → `Mesa.pedidos`). Sin control de autorización en el resolver de campo, un usuario anónimo o `cliente` puede escalar horizontalmente y leer pedidos de otros clientes de la misma mesa (OWASP API1:2023 / API5:2023).
+- **Cómo se observó en `localhost`:** Con `Query.pedidos` restringida al personal y `Query.pedido(id)` pública, se envió por `POST /graphql` sin sesión la consulta `query { pedido(id: "1") { id mesa { numero pedidos { id estado total } } } }`. El servidor respondió HTTP `200` sin errores devolviendo todos los pedidos de la mesa 4 tanto para anónimo como para `cliente`.
+- **Cómo se corrigió:** Se agregó `exigirRol(contexto, ['barista', 'mozo', 'admin'])` al inicio del resolver de campo `Mesa.pedidos` en `src/graphql/resolvers/mesa.resolver.ts`, rechazando anónimos con `UNAUTHENTICATED` y roles no autorizados (`cliente`) con `FORBIDDEN` antes de validar o consultar la BD, mientras `Query.pedido(id) { mesa { id numero } }` permanece público.
+- **Qué test la cubre:** `tests/seguridad-graphql.test.ts` (ejecutado por `npm run test:seguridad`), bloque `Falla 30`, cubriendo `CA-1` (anónimo bloqueado con `UNAUTHENTICATED`), `CA-2` (`cliente` bloqueado con `FORBIDDEN`) y `CA-3` (`barista` autorizado accede y anónimo conserva acceso a `Pedido.mesa { id numero }`).
+- **Qué cambiaría en un proyecto real:** Aplicar directivas declarativas de autorización en el esquema (ej. `@auth(roles: [BARISTA, MOZO, ADMIN])` con *schema transformer*), auditar automáticamente en CI que todo campo sensible tenga política de acceso explícita y separar los DTO/tipos públicos de los de gestión cuando difieran en sensibilidad.
 
 ## Falla 31 — Mensajes que filtran el esquema
 - **Qué es:** Incluso con la introspección deshabilitada en producción (Falla 25), el motor GraphQL (`graphql-js`) emite mensajes detallados de validación y de coerción de variables con sugerencias automáticas (*"Did you mean ...?"*) que revelan nombres exactos de queries, mutaciones administrativas, argumentos obligatorios, tipos y valores de enums. Herramientas automatizadas (como *Clairvoyance*) aprovechan esas sugerencias y mensajes de error para reconstruir gran parte del esquema por fuerza bruta de nombres (OWASP API9:2023 / A05:2021 Security Misconfiguration).

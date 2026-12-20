@@ -5,6 +5,7 @@ import { mapearPedidoBaseGraphql } from '../mappers/pedido.mapper';
 import {
   DEFAULT_LIMIT_PAGINACION,
   MAX_LIMIT_PAGINACION,
+  exigirRol,
   validarConZod,
 } from '../seguridad';
 
@@ -24,7 +25,8 @@ const esquemaPaginacionMesaPedidos = z.object({
 
 export const mesaResolvers: Pick<Resolvers, 'Mesa'> = {
   Mesa: {
-    pedidos: async (parent, args) => {
+    pedidos: async (parent, args, contexto) => {
+      exigirRol(contexto, ['barista', 'mozo', 'admin']);
       const paginacion = validarConZod(esquemaPaginacionMesaPedidos, args);
       const lista = await pedidos.listarPedidosSinDetalle({
         mesaId: Number(parent.id),
