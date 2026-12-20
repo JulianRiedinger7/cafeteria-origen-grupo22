@@ -56,7 +56,7 @@ Registro de al menos **5 entradas** donde el agente produjo código incorrecto, 
 
 ---
 
-## Entrada 3 — Corrupción UTF-8 y edición colateral de tests existentes al implementar bloqueo de batching (Falla 29)
+## Entrada 5 — Corrupción UTF-8 y edición colateral de tests existentes al implementar bloqueo de batching (Falla 29)
 
 - **Integrante:** Integrante 2 (Matías)
 - **Fecha:** 2026-12-15 / 2026-12-16
@@ -66,11 +66,11 @@ Registro de al menos **5 entradas** donde el agente produjo código incorrecto, 
   1. Devolver mensajes al cliente con signos `?` en lugar de tildes válidas rompe la calidad del contrato de error en castellano exigido en `AGENTS.md`.
   2. La edición del agente modificó codificación y títulos en bloques de tests ya aprobados (Fallas 25, 26 y 31) sin relación con la tarea de Falla 29.
 - **Cómo se detectó (test o revisión de PR):** Al revisar los diffs de `tests/seguridad-graphql.test.ts` y `src/graphql/seguridad.ts` durante la integración de la rama siguiente (`015-falla-32-tamano-body-csrf-sesion`).
-- **Cómo se corrigió:** En el commit `044b240` se restauró la codificación UTF-8 correcta en los bloques afectados de `tests/seguridad-graphql.test.ts` (Fallas 25, 26 y 31), dejando pendiente la corrección coordinada de spec + test + constante en `src/graphql/seguridad.ts` para no modificar unilateralmente un test que pasa.
+- **Cómo se corrigió:** En el commit `044b240` se restauró la codificación UTF-8 correcta en los bloques afectados de `tests/seguridad-graphql.test.ts` (Fallas 25, 26 y 31), y en la rama de pulido final (`chore/pulido-final-entrega`) se completó la corrección coordinada alineando primero el test con `specs/014-falla-29-batching/spec.md` (en rojo) y luego corrigiendo `MENSAJE_BATCHING_DESHABILITADO` en `src/graphql/seguridad.ts` (en verde).
 
 ---
 
-## Entrada 4 — `resetearDatosPrueba()` sin `RESTART IDENTITY` bajo rol restringido y aserciones rígidas en E2E (Spec 020)
+## Entrada 6 — `resetearDatosPrueba()` sin `RESTART IDENTITY` bajo rol restringido y aserciones rígidas en E2E (Spec 020)
 
 - **Integrante:** Integrante 2 (Matías)
 - **Fecha:** 2026-12-17

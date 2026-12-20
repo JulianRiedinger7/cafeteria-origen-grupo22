@@ -30,4 +30,4 @@
   - *Test en rojo:* `tests/e2e/cliente-pedido.spec.ts` con resetear/sembrar, recorrido completo y sin requests REST legacy. Commit `test:`.
   - *Implementación en verde:* ajustes + docs E2E. Commit `feat:`.
 
-- [ ] **T7 (Verificación final):** `npm run codegen`, `npm run typecheck`, `npm test`, `npm run test:seguridad`, `npm run check:security`, `npm run test:e2e`; actualizar docs.
+- [x] **T7 (Verificación final):** `npm run codegen`, `npm run typecheck`, `npm test`, `npm run test:seguridad`, `npm run check:security`, `npm run test:e2e`; actualizar docs.
