@@ -8,6 +8,7 @@ import app from '../src/app';
 import { crearContexto, type ContextoGraphQL } from '../src/graphql/contexto';
 import { esProduccion } from '../src/graphql/seguridad';
 import { crearServidorApollo } from '../src/graphql/servidor';
+import * as pedidos from '../src/services/pedidos.service';
 import * as usuarios from '../src/services/usuarios.service';
 
 interface ServidorPruebaHttp {
@@ -830,4 +831,136 @@ describe('Seguridad GraphQL — Falla 32 (Tamaño de body sin límite)', () => {
     }
   });
 
+});
+
+describe('Seguridad GraphQL · Falla 27 (Límite de profundidad máx. 6)', () => {
+  test('CA-1: rechaza consulta de profundidad > 6 con HTTP 400 BAD_USER_INPUT y sin ejecutar resolvers', async () => {
+    const { app } = await crearAppGraphqlConOpciones({ produccion: false });
+    const espiaPedido = vi.spyOn(pedidos, 'obtenerPedidoPorId');
+
+    const queryProfunda = `
+      query ConsultaProfunda {
+        pedido(id: "1") {
+          mesa {
+            pedidos {
+              mesa {
+                pedidos {
+                  mesa {
+                    pedidos {
+                      id
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    try {
+      const res = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .set('Accept', 'application/json')
+        .set('Apollo-Require-Preflight', 'true')
+        .send({
+          operationName: 'ConsultaProfunda',
+          query: queryProfunda,
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.data).toBeUndefined();
+      expect(res.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+      expect(res.body.errors[0].message).toBe(
+        'La consulta supera la profundidad máxima permitida (6).',
+      );
+      expect(espiaPedido).not.toHaveBeenCalled();
+    } finally {
+      espiaPedido.mockRestore();
+    }
+  });
+
+  test('CA-2: rechaza consulta que supera profundidad 6 mediante fragmentos', async () => {
+    const { app } = await crearAppGraphqlEnEntorno('production');
+
+    const queryConFragmento = `
+      query ConsultaProfundaFragmento {
+        pedido(id: "1") {
+          ...NivelMesa
+        }
+      }
+      fragment NivelMesa on Pedido {
+        mesa {
+          pedidos {
+            mesa {
+              pedidos {
+                mesa {
+                  pedidos {
+                    id
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    const res = await request(app)
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .set('Accept', 'application/json')
+      .set('Apollo-Require-Preflight', 'true')
+      .send({
+        operationName: 'ConsultaProfundaFragmento',
+        query: queryConFragmento,
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.data).toBeUndefined();
+    expect(res.body.errors[0].extensions).toEqual({ code: 'BAD_USER_INPUT' });
+    expect(res.body.errors[0].message).toBe(
+      'La consulta supera la profundidad máxima permitida (6).',
+    );
+  });
+
+  test('CA-3: permite consultas válidas de profundidad <= 6 sin errores de profundidad', async () => {
+    const { app } = await crearAppGraphqlConOpciones({ produccion: false });
+
+    const queryValida = `
+      query ConsultaProfundidadPermitida {
+        pedido(id: "99999") {
+          id
+          estado
+          mesa {
+            id
+            numero
+            pedidos {
+              id
+              mesa {
+                id
+                pedidos {
+                  id
+                }
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    const res = await request(app)
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .set('Accept', 'application/json')
+      .set('Apollo-Require-Preflight', 'true')
+      .send({
+        operationName: 'ConsultaProfundidadPermitida',
+        query: queryValida,
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
+  });
 });

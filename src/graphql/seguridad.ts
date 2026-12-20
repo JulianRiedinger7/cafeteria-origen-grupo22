@@ -6,6 +6,7 @@ import {
   type SelectionSetNode,
   type ValidationRule,
 } from 'graphql';
+import depthLimit from 'graphql-depth-limit';
 import { ZodError, type ZodType } from 'zod';
 import type { Rol, UsuarioSesion } from '../tipos';
 import type { ContextoGraphQL } from './contexto';
@@ -131,6 +132,9 @@ const PATRON_ENTERO_INVALIDO =
   /^(?:Int cannot represent non-integer value:|Argument ".+" has invalid value .*Expected value of type \"Int\")/;
 const PATRON_SUGERENCIA_ESQUEMA =
   /(?:,?\s*did you mean to use\b[^?]*\?|\s*Did you mean\b[^?]*\?|\s*¿Quisiste decir\b[^?]*\?)/i;
+const PATRON_PROFUNDIDAD_EXCEDIDA = /exceeds maximum operation depth of \d+/i;
+
+export const MAX_PROFUNDIDAD_OPERACION = 6;
 
 /** Remueve sugerencias de esquema ("Did you mean ...?" / "¿Quisiste decir ...?"). */
 export function eliminarSugerenciasEsquema(mensaje: string): string {
@@ -214,6 +218,15 @@ export function crearFormateadorError(
       if (PATRON_ENTERO_INVALIDO.test(errorFormateado.message)) {
         return {
           message: MENSAJE_CALIFICACION_INVALIDA,
+          ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
+          ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
+          extensions: { code: 'BAD_USER_INPUT' },
+        };
+      }
+
+      if (PATRON_PROFUNDIDAD_EXCEDIDA.test(errorFormateado.message)) {
+        return {
+          message: `La consulta supera la profundidad máxima permitida (${MAX_PROFUNDIDAD_OPERACION}).`,
           ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
           ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
           extensions: { code: 'BAD_USER_INPUT' },
@@ -355,5 +368,5 @@ export function crearReglaLimiteAlias(
  * 28 (costo) y 31 (sugerencias en producción).
  */
 export function obtenerReglasValidacion(): ValidationRule[] {
-  return [crearReglaLimiteAlias()];
+  return [crearReglaLimiteAlias(), depthLimit(MAX_PROFUNDIDAD_OPERACION)];
 }
