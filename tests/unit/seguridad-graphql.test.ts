@@ -7,6 +7,7 @@ import {
   formatearError,
   validarConZod,
 } from '../../src/graphql/seguridad';
+import { crearServidorApollo } from '../../src/graphql/servidor';
 import type { ContextoGraphQL } from '../../src/graphql/contexto';
 import { crearLoaders } from '../../src/graphql/loaders';
 import type { Rol } from '../../src/tipos';
@@ -132,6 +133,36 @@ describe('Seguridad GraphQL · helpers unitarios', () => {
       expect(JSON.stringify(salida)).not.toContain('SELECT');
       expect(JSON.stringify(salida)).not.toContain('usuarios');
       expect(JSON.stringify(salida)).not.toContain('stacktrace');
+    });
+  });
+
+  describe('CA-6 (Spec 007): mutaciones resetear y sembrar exclusivas de NODE_ENV=test', () => {
+    test('CA-6: en NODE_ENV=development resetear y sembrar no se exponen en el esquema', async () => {
+      const envOriginal = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'development';
+      try {
+        const servidorDev = crearServidorApollo();
+
+        const resResetear = await servidorDev.executeOperation(
+          { operationName: 'Resetear', query: 'mutation Resetear { resetear }' },
+          { contextValue: contextoConRol(null) },
+        );
+        const resSembrar = await servidorDev.executeOperation(
+          { operationName: 'Sembrar', query: 'mutation Sembrar { sembrar }' },
+          { contextValue: contextoConRol(null) },
+        );
+
+        for (const res of [resResetear, resSembrar]) {
+          expect(res.body.kind).toBe('single');
+          if (res.body.kind === 'single') {
+            const errores = res.body.singleResult.errors ?? [];
+            expect(errores.length).toBeGreaterThan(0);
+            expect(errores[0]?.extensions?.code).toBe('BAD_USER_INPUT');
+          }
+        }
+      } finally {
+        process.env.NODE_ENV = envOriginal;
+      }
     });
   });
 });
