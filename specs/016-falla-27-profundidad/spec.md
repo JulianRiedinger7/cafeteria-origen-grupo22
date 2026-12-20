@@ -3,7 +3,7 @@
 - **Rama:** `fix/falla-27-profundidad`
 - **Responsable:** Integrante 3 (Clara)
 - **Revisor:** Integrante 2
-- **Estado:** Borrador
+- **Estado:** Implementada
 
 ## 1. Resumen y objetivo
 
