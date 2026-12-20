@@ -1,6 +1,7 @@
 import {
   GraphQLError,
   Kind,
+  type ArgumentNode,
   type FragmentDefinitionNode,
   type GraphQLFormattedError,
   type SelectionSetNode,
@@ -135,6 +136,9 @@ const PATRON_SUGERENCIA_ESQUEMA =
 const PATRON_PROFUNDIDAD_EXCEDIDA = /exceeds maximum operation depth of \d+/i;
 
 export const MAX_PROFUNDIDAD_OPERACION = 6;
+export const MAX_COSTO_OPERACION = 500;
+export const MAX_LIMIT_PAGINACION = 50;
+export const DEFAULT_LIMIT_PAGINACION = 50;
 
 /** Remueve sugerencias de esquema ("Did you mean ...?" / "¿Quisiste decir ...?"). */
 export function eliminarSugerenciasEsquema(mensaje: string): string {
@@ -207,11 +211,15 @@ export function crearFormateadorError(
 
 
       if (errorFormateado.extensions?.esErrorControlado === true) {
+        const codigoControlado =
+          typeof errorFormateado.extensions.codigoControlado === 'string'
+            ? errorFormateado.extensions.codigoControlado
+            : 'BAD_USER_INPUT';
         return {
           message: errorFormateado.message,
           ...(errorFormateado.locations ? { locations: errorFormateado.locations } : {}),
           ...(errorFormateado.path ? { path: errorFormateado.path } : {}),
-          extensions: { code: 'BAD_USER_INPUT' },
+          extensions: { code: codigoControlado },
         };
       }
 
@@ -362,11 +370,113 @@ export function crearReglaLimiteAlias(
   };
 }
 
+const CAMPOS_LISTA_RAIZ = new Set([
+  'pedidos',
+  'productos',
+  'resenias',
+  'usuarios',
+  'reportePorOrigen',
+]);
+
+/**
+ * Regla de validación AST que estima el costo/complejidad de cada operación
+ * expandiendo fragmentos (con protección anti-ciclos) y rechaza consultas que
+ * superen `maxCosto` con `TOO_MANY_REQUESTS` antes de ejecutar resolvers (Falla 28).
+ */
+export function crearReglaLimiteCosto(
+  maxCosto: number = MAX_COSTO_OPERACION,
+): ValidationRule {
+  return (contextoValidacion) => {
+    const fragmentos = new Map<string, FragmentDefinitionNode>();
+    for (const definicion of contextoValidacion.getDocument().definitions) {
+      if (definicion.kind === Kind.FRAGMENT_DEFINITION) {
+        fragmentos.set(definicion.name.value, definicion);
+      }
+    }
+
+    function obtenerMultiplicadorCampo(
+      nombre: string,
+      argumentos: readonly ArgumentNode[] | undefined,
+    ): number {
+      if (CAMPOS_LISTA_RAIZ.has(nombre)) {
+        const argLimit = argumentos?.find((a) => a.name.value === 'limit');
+        if (argLimit && argLimit.value.kind === Kind.INT) {
+          const valor = Number(argLimit.value.value);
+          if (Number.isFinite(valor) && valor > 0) {
+            return valor;
+          }
+        }
+        return 10;
+      }
+      if (nombre === 'items') return 3;
+      return 1;
+    }
+
+    function calcularCostoSeleccion(
+      seleccion: SelectionSetNode,
+      pilaFragmentos: Set<string>,
+    ): number {
+      let costo = 0;
+
+      for (const nodo of seleccion.selections) {
+        if (nodo.kind === Kind.FIELD) {
+          const nombre = nodo.name.value;
+          if (nombre === '__schema' || nombre === '__type') {
+            continue;
+          }
+          if (nodo.selectionSet) {
+            const mult = obtenerMultiplicadorCampo(nombre, nodo.arguments);
+            costo += mult * (1 + calcularCostoSeleccion(nodo.selectionSet, pilaFragmentos));
+          } else {
+            costo += 1;
+          }
+        } else if (nodo.kind === Kind.INLINE_FRAGMENT) {
+          costo += calcularCostoSeleccion(nodo.selectionSet, pilaFragmentos);
+        } else if (nodo.kind === Kind.FRAGMENT_SPREAD) {
+          const nombreFrag = nodo.name.value;
+          if (pilaFragmentos.has(nombreFrag)) continue;
+          const fragmento = fragmentos.get(nombreFrag);
+          if (!fragmento) continue;
+          const nuevaPila = new Set(pilaFragmentos);
+          nuevaPila.add(nombreFrag);
+          costo += calcularCostoSeleccion(fragmento.selectionSet, nuevaPila);
+        }
+      }
+
+      return costo;
+    }
+
+    return {
+      OperationDefinition(operacion) {
+        const costoTotal = calcularCostoSeleccion(operacion.selectionSet, new Set<string>());
+        if (costoTotal > maxCosto) {
+          contextoValidacion.reportError(
+            new GraphQLError(
+              `La consulta supera el costo máximo permitido (${maxCosto}).`,
+              {
+                nodes: [operacion],
+                extensions: {
+                  code: 'TOO_MANY_REQUESTS',
+                  codigoControlado: 'TOO_MANY_REQUESTS',
+                  esErrorControlado: true,
+                },
+              },
+            ),
+          );
+        }
+      },
+    };
+  };
+}
+
 /**
  * Reglas de validación adicionales de GraphQL.
- * Incluye Falla 26 (límite de alias) y se completa con las fallas 27 (profundidad),
- * 28 (costo) y 31 (sugerencias en producción).
+ * Incluye Fallas 26 (alias), 27 (profundidad) y 28 (costo).
  */
 export function obtenerReglasValidacion(): ValidationRule[] {
-  return [crearReglaLimiteAlias(), depthLimit(MAX_PROFUNDIDAD_OPERACION)];
+  return [
+    crearReglaLimiteAlias(),
+    depthLimit(MAX_PROFUNDIDAD_OPERACION),
+    crearReglaLimiteCosto(),
+  ];
 }

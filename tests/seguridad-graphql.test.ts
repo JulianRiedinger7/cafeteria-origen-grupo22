@@ -2,12 +2,14 @@ import express from 'express';
 import { expressMiddleware } from '@apollo/server/express4';
 import type { ApolloServer } from '@apollo/server';
 import request from 'supertest';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import app from '../src/app';
 import { crearContexto, type ContextoGraphQL } from '../src/graphql/contexto';
+import { crearLoaders } from '../src/graphql/loaders';
 import { esProduccion } from '../src/graphql/seguridad';
 import { crearServidorApollo } from '../src/graphql/servidor';
+import { inicializarBase, sembrarDatosPrueba } from '../src/inicializar';
 import * as pedidos from '../src/services/pedidos.service';
 import * as usuarios from '../src/services/usuarios.service';
 
@@ -834,6 +836,10 @@ describe('Seguridad GraphQL — Falla 32 (Tamaño de body sin límite)', () => {
 });
 
 describe('Seguridad GraphQL · Falla 27 (Límite de profundidad máx. 6)', () => {
+  beforeAll(async () => {
+    await inicializarBase();
+  });
+
   test('CA-1: rechaza consulta de profundidad > 6 con HTTP 400 BAD_USER_INPUT y sin ejecutar resolvers', async () => {
     const { app } = await crearAppGraphqlConOpciones({ produccion: false });
     const espiaPedido = vi.spyOn(pedidos, 'obtenerPedidoPorId');
@@ -962,5 +968,157 @@ describe('Seguridad GraphQL · Falla 27 (Límite de profundidad máx. 6)', () =>
 
     expect(res.status).toBe(200);
     expect(res.body.errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
+  });
+});
+
+describe('Seguridad GraphQL · Falla 28 (Límite de costo y paginación con limit máximo)', () => {
+  test('CA-1: rechaza consulta costosa (> 500) con TOO_MANY_REQUESTS sin ejecutar resolvers', async () => {
+    const { app } = await crearAppGraphqlConOpciones({ produccion: false });
+    const espiaListar = vi.spyOn(pedidos, 'listarPedidosSinDetalle');
+
+    const queryCostosa = `
+      query ConsultaCostosa {
+        p1: pedidos { id estado total mesa { id numero } items { cantidad subtotal producto { id nombre precio } } }
+        p2: pedidos { id estado total mesa { id numero } items { cantidad subtotal producto { id nombre precio } } }
+        p3: pedidos { id estado total mesa { id numero } items { cantidad subtotal producto { id nombre precio } } }
+        p4: pedidos { id estado total mesa { id numero } items { cantidad subtotal producto { id nombre precio } } }
+        p5: pedidos { id estado total mesa { id numero } items { cantidad subtotal producto { id nombre precio } } }
+      }
+    `;
+
+    try {
+      const res = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .set('Accept', 'application/json')
+        .set('Apollo-Require-Preflight', 'true')
+        .send({
+          operationName: 'ConsultaCostosa',
+          query: queryCostosa,
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.data).toBeUndefined();
+      expect(res.body.errors[0].extensions).toEqual({ code: 'TOO_MANY_REQUESTS' });
+      expect(res.body.errors[0].message).toBe(
+        'La consulta supera el costo máximo permitido (500).',
+      );
+      expect(espiaListar).not.toHaveBeenCalled();
+    } finally {
+      espiaListar.mockRestore();
+    }
+  });
+
+  test('CA-2: rechaza consulta costosa oculta mediante fragmentos con TOO_MANY_REQUESTS', async () => {
+    const { app } = await crearAppGraphqlEnEntorno('production');
+
+    const queryCostosaFragmentos = `
+      query ConsultaCostosaFragmentos {
+        p1: pedidos { ...DetalleCompleto }
+        p2: pedidos { ...DetalleCompleto }
+        p3: pedidos { ...DetalleCompleto }
+        p4: pedidos { ...DetalleCompleto }
+        p5: pedidos { ...DetalleCompleto }
+      }
+      fragment DetalleCompleto on Pedido {
+        id
+        estado
+        total
+        mesa { id numero }
+        items {
+          cantidad
+          subtotal
+          producto { id nombre precio }
+        }
+      }
+    `;
+
+    const res = await request(app)
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .set('Accept', 'application/json')
+      .set('Apollo-Require-Preflight', 'true')
+      .send({
+        operationName: 'ConsultaCostosaFragmentos',
+        query: queryCostosaFragmentos,
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.data).toBeUndefined();
+    expect(res.body.errors[0].extensions).toEqual({ code: 'TOO_MANY_REQUESTS' });
+  });
+
+  test('CA-3: paginación con limit (1..50) y offset en Query.pedidos y rechazo de limit > 50', async () => {
+    await inicializarBase();
+    await sembrarDatosPrueba();
+    const { rows: productos } = await pedidos.obtenerProductosPorIds([1]).then(async (m) => {
+      if (m.size > 0) return { rows: [{ id: 1 }] };
+      const { rows } = await (await import('../src/db')).query<{ id: number }>(
+        'SELECT id FROM productos LIMIT 1',
+      );
+      return { rows };
+    });
+
+    for (let i = 0; i < 4; i += 1) {
+      await pedidos.crearPedido({
+        mesaId: null,
+        items: [{ productoId: productos[0].id, cantidad: 1 }],
+      });
+    }
+
+    const server = crearServidorApollo({ produccion: false });
+    servidoresAbiertos.push(server);
+    const contextoBarista: ContextoGraphQL = {
+      usuario: { id: 1, username: 'barista_test', rol: 'barista', nombre: 'Barista' },
+      loaders: crearLoaders(),
+    };
+
+    const resPaginado = await server.executeOperation<{ pedidos: Array<{ id: string }> }>(
+      {
+        operationName: 'PedidosPaginados',
+        query: 'query PedidosPaginados($limit: Int, $offset: Int) { pedidos(limit: $limit, offset: $offset) { id } }',
+        variables: { limit: 2, offset: 1 },
+      },
+      { contextValue: contextoBarista },
+    );
+
+    expect(resPaginado.body.kind).toBe('single');
+    if (resPaginado.body.kind === 'single') {
+      expect(resPaginado.body.singleResult.errors).toBeUndefined();
+      expect(resPaginado.body.singleResult.data?.pedidos).toHaveLength(2);
+    }
+
+    const resLimitExcedido = await server.executeOperation(
+      {
+        operationName: 'PedidosPaginados',
+        query: 'query PedidosPaginados($limit: Int) { pedidos(limit: $limit) { id } }',
+        variables: { limit: 51 },
+      },
+      { contextValue: contextoBarista },
+    );
+
+    expect(resLimitExcedido.body.kind).toBe('single');
+    if (resLimitExcedido.body.kind === 'single') {
+      expect(resLimitExcedido.body.singleResult.errors?.[0]?.extensions?.code).toBe(
+        'BAD_USER_INPUT',
+      );
+    }
+  });
+
+  test('CA-4: no regresión en consultas válidas de costo permitido', async () => {
+    const { app } = await crearAppGraphqlConOpciones({ produccion: false });
+
+    const res = await request(app)
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .set('Accept', 'application/json')
+      .set('Apollo-Require-Preflight', 'true')
+      .send({
+        operationName: 'ConsultaValida',
+        query: 'query ConsultaValida { productos { id nombre precio } variedades }',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.errors).toBeUndefined();
   });
 });

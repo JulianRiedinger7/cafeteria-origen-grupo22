@@ -389,6 +389,8 @@ export async function obtenerItemsPorPedidosIds(
 export interface FiltrosPedidos {
   mesaId?: number;
   estado?: string;
+  limit?: number;
+  offset?: number;
 }
 
 /** Lista pedidos (solo fila base) filtrando opcionalmente por `mesaId` y `estado` (F10). */
@@ -407,10 +409,19 @@ export async function listarPedidosSinDetalle(
     condiciones.push(`estado = $${parametros.length}`);
   }
 
-  const sql =
+  let sql =
     'SELECT * FROM pedidos' +
     (condiciones.length ? ` WHERE ${condiciones.join(' AND ')}` : '') +
     ' ORDER BY id ASC';
+
+  if (filtros.limit !== undefined) {
+    parametros.push(filtros.limit);
+    sql += ` LIMIT $${parametros.length}`;
+  }
+  if (filtros.offset !== undefined && filtros.offset > 0) {
+    parametros.push(filtros.offset);
+    sql += ` OFFSET $${parametros.length}`;
+  }
 
   const { rows } = await db.query<Pedido>(sql, parametros);
   return rows;
