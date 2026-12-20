@@ -17,6 +17,8 @@ import {
 import { mapearResenaGraphql } from '../mappers/resena.mapper';
 import { mapearUsuarioGraphql } from '../mappers/usuario.mapper';
 import {
+  DEFAULT_LIMIT_PAGINACION,
+  MAX_LIMIT_PAGINACION,
   errorEntradaInvalida,
   errorNoEncontrado,
   exigirRol,
@@ -79,6 +81,17 @@ const esquemaFiltrosPedidos = z.object({
     .positive('El id de la mesa debe ser un número entero positivo.')
     .nullish(),
   estado: z.enum(EstadoPedidoGraphql).nullish(),
+  limit: z
+    .number({ error: `El límite debe ser un número entero entre 1 y ${MAX_LIMIT_PAGINACION}.` })
+    .int(`El límite debe ser un número entero entre 1 y ${MAX_LIMIT_PAGINACION}.`)
+    .min(1, `El límite debe ser un número entero entre 1 y ${MAX_LIMIT_PAGINACION}.`)
+    .max(MAX_LIMIT_PAGINACION, `El límite debe ser un número entero entre 1 y ${MAX_LIMIT_PAGINACION}.`)
+    .nullish(),
+  offset: z
+    .number({ error: 'El desplazamiento (offset) debe ser un entero mayor o igual a 0.' })
+    .int('El desplazamiento (offset) debe ser un entero mayor o igual a 0.')
+    .min(0, 'El desplazamiento (offset) debe ser un entero mayor o igual a 0.')
+    .nullish(),
 });
 
 export const queryResolvers: Pick<Resolvers, 'Query'> = {
@@ -119,6 +132,8 @@ export const queryResolvers: Pick<Resolvers, 'Query'> = {
       const lista = await pedidos.listarPedidosSinDetalle({
         mesaId: entrada.mesaId ?? undefined,
         estado: entrada.estado ?? undefined,
+        limit: entrada.limit ?? DEFAULT_LIMIT_PAGINACION,
+        offset: entrada.offset ?? 0,
       });
       return lista.map(mapearPedidoBaseGraphql);
     },

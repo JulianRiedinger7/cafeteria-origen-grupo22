@@ -2,7 +2,7 @@ import express from 'express';
 import { expressMiddleware } from '@apollo/server/express4';
 import type { ApolloServer } from '@apollo/server';
 import request from 'supertest';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import app from '../src/app';
 import { crearContexto, type ContextoGraphQL } from '../src/graphql/contexto';
@@ -836,6 +836,10 @@ describe('Seguridad GraphQL — Falla 32 (Tamaño de body sin límite)', () => {
 });
 
 describe('Seguridad GraphQL · Falla 27 (Límite de profundidad máx. 6)', () => {
+  beforeAll(async () => {
+    await inicializarBase();
+  });
+
   test('CA-1: rechaza consulta de profundidad > 6 con HTTP 400 BAD_USER_INPUT y sin ejecutar resolvers', async () => {
     const { app } = await crearAppGraphqlConOpciones({ produccion: false });
     const espiaPedido = vi.spyOn(pedidos, 'obtenerPedidoPorId');

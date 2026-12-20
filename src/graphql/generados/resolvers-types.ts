@@ -43,6 +43,8 @@ export type Mesa = {
 
 export type MesaPedidosArgs = {
   estado?: InputMaybe<EstadoPedido>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type Mutation = {
@@ -143,7 +145,7 @@ export type Query = {
   __typename?: 'Query';
   /** Obtiene un pedido por su identificador (público: conocer el id alcanza). */
   pedido?: Maybe<Pedido>;
-  /** Lista pedidos filtrando opcionalmente por mesaId y estado (solo BARISTA, MOZO, ADMIN). */
+  /** Lista pedidos filtrando opcionalmente por mesaId y estado, con paginación acotada (solo BARISTA, MOZO, ADMIN). */
   pedidos: Array<Pedido>;
   /** Obtiene un producto activo del catǭlogo por su identificador. */
   producto: Producto;
@@ -171,7 +173,9 @@ export type QueryPedidoArgs = {
 
 export type QueryPedidosArgs = {
   estado?: InputMaybe<EstadoPedido>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
   mesaId?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 

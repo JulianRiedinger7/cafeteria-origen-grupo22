@@ -64,7 +64,7 @@ enum EstadoPedido {
 type Mesa {
   id: ID!
   numero: Int!
-  pedidos(estado: EstadoPedido): [Pedido!]!
+  pedidos(estado: EstadoPedido, limit: Int, offset: Int): [Pedido!]!
 }
 
 type ItemPedido {
@@ -105,8 +105,8 @@ type Query {
   """Obtiene un pedido por su identificador (público: conocer el id alcanza)."""
   pedido(id: ID!): Pedido
 
-  """Lista pedidos filtrando opcionalmente por mesaId y estado (solo BARISTA, MOZO, ADMIN)."""
-  pedidos(mesaId: Int, estado: EstadoPedido): [Pedido!]!
+  """Lista pedidos filtrando opcionalmente por mesaId y estado, con paginación acotada (solo BARISTA, MOZO, ADMIN)."""
+  pedidos(mesaId: Int, estado: EstadoPedido, limit: Int, offset: Int): [Pedido!]!
 
   """Lista las variedades (or��genes) disponibles ordenadas alfabǸticamente."""
   variedades: [String!]!

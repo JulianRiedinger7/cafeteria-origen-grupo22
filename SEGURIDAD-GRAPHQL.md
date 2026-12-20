@@ -39,11 +39,13 @@ Reflexión de cada falla propia de GraphQL observada manualmente en `localhost`,
 - **Qué cambiaría en un proyecto real:** Combinar el límite de profundidad estático con cálculo de complejidad/costo por operación (Falla 28), *timeouts* por consulta y por sentencia SQL (`statement_timeout` en PostgreSQL), desactivación de introspección en producción (Falla 25) y *Persisted Queries* para que solo se ejecuten operaciones preaprobadas.
 
 ## Falla 28 — Consultas costosas
-- **Qué es:** ...
-- **Cómo se observó en `localhost`:** ...
-- **Cómo se corrigió:** ...
-- **Qué test la cubre:** ...
-- **Qué cambiaría en un proyecto real:** ...
+- **Qué es:** Aunque se limiten los alias (Falla 26) y la profundidad (Falla 27), un atacante puede enviar en un único `POST /graphql` una operación ancha o sin paginación que combine varias listas con relaciones anidadas (`p1..p5: pedidos { mesa { ... } items { producto { ... } } }`), multiplicando el trabajo de CPU, DataLoaders y PostgreSQL (OWASP API4:2023 *Unrestricted Resource Consumption*).
+- **Cómo se observó en `localhost`:** Antes de corregirla, se envió a `POST /graphql` una consulta con 5 alias permitidos de `pedidos` pidiendo `mesa` e `items { producto { id nombre precio } }` y sin límite de paginación. El servidor la aceptó en validación (HTTP `200`) y no existía ningún argumento `limit`/`offset` en `Query.pedidos` ni `Mesa.pedidos`.
+- **Cómo se corrigió:**
+  1. En `src/graphql/seguridad.ts` se implementó `crearReglaLimiteCosto(MAX_COSTO_OPERACION = 500)` dentro de `obtenerReglasValidacion()`, que calcula el costo ponderado del AST expandiendo fragmentos (con protección anti-ciclos y omitiendo introspección) y rechaza operaciones que superen `500` con `extensions.code = "TOO_MANY_REQUESTS"` antes de ejecutar resolvers.
+  2. En `src/graphql/schema.graphql`, `Query.pedidos` y `Mesa.pedidos` incorporaron `limit: Int` (entre `1` y `50`, por defecto `50`) y `offset: Int` (`>= 0`), validados con Zod (`BAD_USER_INPUT`) y aplicados con `LIMIT $n` / `OFFSET $m` parametrizados en `src/services/pedidos.service.ts`.
+- **Qué test la cubre:** `tests/seguridad-graphql.test.ts` (ejecutado por `npm run test:seguridad`), bloque `Falla 28`, cubriendo `CA-1` (costo > 500 → `TOO_MANY_REQUESTS` sin ejecutar resolvers), `CA-2` (evasión con fragmentos), `CA-3` (paginación `limit`/`offset` y rechazo de `limit > 50` con `BAD_USER_INPUT`) y `CA-4` (no regresión en consultas válidas).
+- **Qué cambiaría en un proyecto real:** Asignar pesos distintos por campo según su costo real de I/O (usando `graphql-query-complexity` con estimadores por directiva en el esquema), exigir paginación basada en cursores (*Relay cursor connections*) en todas las listas públicas y aplicar *rate limiting* por presupuesto de costo acumulado por usuario/IP en Redis.
 
 ## Falla 29 - Batching sin límite
 
