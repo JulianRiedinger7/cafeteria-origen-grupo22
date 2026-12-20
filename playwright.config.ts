@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const usaServidorExterno = Boolean(process.env.E2E_BASE_URL);
+const puertoE2e = process.env.E2E_PORT || '3099';
+const baseURL = process.env.E2E_BASE_URL || `http://127.0.0.1:${puertoE2e}`;
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
@@ -8,20 +12,22 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
-    baseURL: process.env.E2E_BASE_URL || 'http://localhost:8080',
+    baseURL,
     trace: 'on-first-retry',
   },
-  webServer: process.env.E2E_BASE_URL
+  webServer: usaServidorExterno
     ? undefined
     : {
         command: 'node --import tsx src/server.ts',
-        url: 'http://localhost:8080/api/salud',
+        url: `${baseURL}/api/salud`,
         reuseExistingServer: !process.env.CI,
+        timeout: 30000,
         env: {
           NODE_ENV: 'test',
-          PORT: '8080',
+          PORT: puertoE2e,
+          BARISTA_PASSWORD: process.env.BARISTA_PASSWORD || 'cafe123',
+          ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || 'origen2024',
         },
-        timeout: 30000,
       },
   projects: [
     {
