@@ -3,7 +3,7 @@
 - **Rama:** `feat/021-check-security-y-admin-graphql`
 - **Responsable:** Integrante 1 (Julián)
 - **Revisor:** Equipo (revisión en PR hacia `dev`)
-- **Estado:** Borrador
+- **Estado:** Implementada (verificada con TDD)
 
 ## 1. Resumen y objetivo
 
