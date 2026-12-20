@@ -113,7 +113,7 @@ export function verificarCsrf(req: Request, res: Response, next: NextFunction): 
   }
 
   if (!origenValido(req)) {
-    res.status(403).json({ error: 'Origen de la petición no permitido.' });
+    res.status(403).json({ error: 'Origen de la petición no permitido.', code: 'CSRF_ORIGIN_INVALID' });
     return;
   }
 
@@ -128,7 +128,7 @@ export function verificarCsrf(req: Request, res: Response, next: NextFunction): 
   const tokenEnviado = leerTokenEnviado(req);
 
   if (!tokenCookie || !tokenEnviado || !compararSeguro(tokenCookie, tokenEnviado)) {
-    res.status(403).json({ error: 'Token anti-CSRF inválido o ausente.' });
+    res.status(403).json({ error: 'Token anti-CSRF inválido o ausente.', code: 'CSRF_INVALID' });
     return;
   }
 

@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+﻿import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import * as db from './db';
 import { CATALOGO } from './catalogo';
@@ -53,12 +53,13 @@ export const USUARIOS_INICIALES: UsuarioInicial[] = [
 ];
 
 export async function inicializarBase(): Promise<void> {
+  const rondasBcrypt = config.nodeEnv === 'test' ? 4 : 12;
   // --- Usuarios -------------------------------------------------------------
   if (config.nodeEnv !== 'production') {
     for (const usuario of USUARIOS_INICIALES) {
       const claveGenerada = !usuario.password;
       const password = usuario.password || crypto.randomBytes(12).toString('base64url');
-      const passwordHash = await bcrypt.hash(password, 12);
+      const passwordHash = await bcrypt.hash(password, rondasBcrypt);
       const { rowCount } = await db.query(
         `INSERT INTO usuarios (username, password, rol, nombre)
        VALUES ($1, $2, $3, $4)
@@ -76,7 +77,7 @@ export async function inicializarBase(): Promise<void> {
   );
   for (const usuario of usuarios) {
     if (/^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(usuario.password)) continue;
-    const passwordHash = await bcrypt.hash(usuario.password, 12);
+    const passwordHash = await bcrypt.hash(usuario.password, rondasBcrypt);
     await db.query('UPDATE usuarios SET password = $1 WHERE id = $2', [
       passwordHash,
       usuario.id,
@@ -102,4 +103,37 @@ export async function inicializarBase(): Promise<void> {
       ],
     );
   }
+
+  // --- Mesas ----------------------------------------------------------------
+  try {
+    for (let numero = 1; numero <= 12; numero += 1) {
+      await db.query(
+        `INSERT INTO mesas (numero)
+         VALUES ($1)
+         ON CONFLICT (numero) DO NOTHING`,
+        [numero],
+      );
+    }
+  } catch (err) {
+    const codigoPg = (err as { code?: string }).code;
+    if (codigoPg === '42P01') {
+      console.warn(
+        '[init] La tabla "mesas" no existe en este volumen de PostgreSQL. ' +
+          'Ejecutá `docker compose down -v && docker compose up -d --build` para recrear el esquema.',
+      );
+    } else {
+      throw err;
+    }
+  }
+}
+
+/** [TEST] Limpia datos de negocio para dejar la base en estado conocido. */
+export async function resetearDatosPrueba(): Promise<void> {
+  await db.reiniciarBaseTest();
+}
+
+/** [TEST] Restaura datos iniciales deterministas para pruebas. */
+export async function sembrarDatosPrueba(): Promise<void> {
+  await resetearDatosPrueba();
+  await inicializarBase();
 }

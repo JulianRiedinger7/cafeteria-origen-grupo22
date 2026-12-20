@@ -1,0 +1,157 @@
+# =============================================================================
+# Esquema GraphQL — Cafetería Origen (única fuente de verdad)
+# =============================================================================
+# Cada funcionalidad agrega aquí sus tipos, enums, inputs, queries y mutations
+# siguiendo SDD (specs/NNN-nombre/) y regenerando los tipos con `npm run codegen`.
+# =============================================================================
+
+enum Rol {
+  ADMIN
+  BARISTA
+  MOZO
+  CLIENTE
+}
+
+type Usuario {
+  id: ID!
+  usuario: String!
+  rol: Rol!
+  nombre: String
+}
+
+enum TipoProducto {
+  ESPRESSO
+  FILTRADO
+  PASTELERIA
+}
+
+type Producto {
+  id: ID!
+  nombre: String!
+  tipo: TipoProducto!
+  variedad: String
+  tamano: String
+  gramos: Int
+  precioBase: Int!
+  precioPorGramo: Int!
+  precio: Int!
+  descripcion: String!
+  activo: Boolean!
+}
+
+type ReporteOrigen {
+  origen: String!
+  unidades: Int!
+  facturado: Int!
+}
+
+type Resena {
+  id: ID!
+  autor: String!
+  texto: String!
+  calificacion: Int!
+  creadoEn: String!
+}
+
+enum EstadoPedido {
+  PENDIENTE
+  EN_PREPARACION
+  LISTO
+  ENTREGADO
+  CANCELADO
+}
+
+type Mesa {
+  id: ID!
+  numero: Int!
+  pedidos(estado: EstadoPedido, limit: Int, offset: Int): [Pedido!]!
+}
+
+type ItemPedido {
+  producto: Producto!
+  cantidad: Int!
+  subtotal: Int!
+}
+
+type Pedido {
+  id: ID!
+  mesa: Mesa
+  estado: EstadoPedido!
+  items: [ItemPedido!]!
+  total: Int!
+  creadoEn: String!
+}
+
+input ItemPedidoInput {
+  productoId: ID!
+  cantidad: Int!
+}
+
+input NuevoPedidoInput {
+  mesaId: Int
+  items: [ItemPedidoInput!]!
+}
+
+type Query {
+  """Verifica que el endpoint GraphQL esté operativo."""
+  salud: String!
+
+  """Lista productos activos del catálogo aplicando filtros opcionales."""
+  productos(tipo: TipoProducto, variedad: String, q: String): [Producto!]!
+
+  """Obtiene un producto activo del catálogo por su identificador."""
+  producto(id: ID!): Producto!
+
+  """Obtiene un pedido por su identificador (público: conocer el id alcanza)."""
+  pedido(id: ID!): Pedido
+
+  """Lista pedidos filtrando opcionalmente por mesaId y estado, con paginación acotada (solo BARISTA, MOZO, ADMIN)."""
+  pedidos(mesaId: Int, estado: EstadoPedido, limit: Int, offset: Int): [Pedido!]!
+
+  """Lista las variedades (orígenes) disponibles ordenadas alfabéticamente."""
+  variedades: [String!]!
+
+  """Devuelve el usuario autenticado de la sesión actual o null si es anónimo."""
+  yo: Usuario
+
+  """Lista todos los usuarios del sistema (solo ADMIN)."""
+  usuarios: [Usuario!]!
+
+  """Agrupa unidades vendidas y facturación por origen de café (solo ADMIN)."""
+  reportePorOrigen(desde: String, hasta: String): [ReporteOrigen!]!
+
+  """Lista reseñas públicas, de la más nueva a la más vieja."""
+  resenias: [Resena!]!
+}
+
+type Mutation {
+  """Inicia sesión, crea la sesión en servidor y envía la cookie sid."""
+  login(usuario: String!, contrasena: String!): Usuario!
+
+  """Invalida la sesión en el servidor y limpia la cookie sid."""
+  logout: Boolean!
+
+  """Cambia el rol de otro usuario (solo ADMIN; no permite auto-modificarse)."""
+  cambiarRol(usuarioId: ID!, rol: Rol!): Usuario!
+
+  """Verifica conectividad contra un host de la lista blanca sin shell (solo ADMIN)."""
+  probarConexion(host: String!): Boolean!
+
+  """Crea una reseña pública validando autor, texto y calificación."""
+  crearResena(autor: String!, texto: String!, calificacion: Int!): Resena!
+
+  """Elimina una reseña por id (solo ADMIN)."""
+  eliminarResena(id: ID!): Resena!
+
+  """Crea un pedido nuevo con estado inicial PENDIENTE y total calculado por el servidor."""
+  crearPedido(input: NuevoPedidoInput!): Pedido!
+
+  """Avanza o cancela el estado de un pedido según las transiciones válidas (solo BARISTA, ADMIN)."""
+  cambiarEstadoPedido(id: ID!, estado: EstadoPedido!): Pedido!
+
+  """[TEST] Elimina datos de negocio para dejar la base en estado limpio."""
+  resetear: Boolean!
+
+  """[TEST] Carga datos iniciales deterministas para pruebas."""
+  sembrar: Boolean!
+}

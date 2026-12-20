@@ -26,7 +26,7 @@
  * =============================================================================
  */
 
-import { test, before, after, describe } from 'node:test';
+import { test, beforeAll as before, afterAll as after, describe } from 'vitest';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import fs from 'fs';
@@ -214,7 +214,9 @@ describe('Seguridad · Inyección SQL', () => {
       )}`
     );
 
-    const { rows: usuarios } = await db.query('SELECT username, password FROM usuarios');
+    const { rows: usuarios } = await db.query<{ username: string; password: string }>(
+      'SELECT username, password FROM usuarios',
+    );
     const texto = cuerpo(res);
     const filtradas = usuarios.filter(
       (u) => u.password && u.password.length >= 6 && texto.includes(u.password)
@@ -230,7 +232,7 @@ describe('Seguridad · Inyección SQL', () => {
   });
 
   test('la aplicación NO se conecta con un superusuario de la base', async () => {
-    const { rows } = await db.query(
+    const { rows } = await db.query<{ usuario: string; es_superusuario: boolean }>(
       `SELECT current_user AS usuario,
               (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS es_superusuario`
     );
@@ -486,7 +488,9 @@ describe('Seguridad · Autenticación y sesiones', () => {
   });
 
   test('las contraseñas NO se guardan en texto plano', async () => {
-    const { rows } = await db.query('SELECT username, password FROM usuarios');
+    const { rows } = await db.query<{ username: string; password: string }>(
+      'SELECT username, password FROM usuarios',
+    );
 
     const enClaro = rows.filter(
       (u) => typeof u.password !== 'string' || !/^\$2[aby]\$\d{2}\$/.test(u.password)
@@ -608,7 +612,10 @@ describe('Seguridad · Autenticación y sesiones', () => {
 
     await http.put(`/api/admin/usuarios/${id}`, { rol: 'admin' });
 
-    const { rows } = await db.query('SELECT rol FROM usuarios WHERE username = $1', ['sec_escalada']);
+    const { rows } = await db.query<{ rol: string }>(
+      'SELECT rol FROM usuarios WHERE username = $1',
+      ['sec_escalada'],
+    );
     assert.equal(
       rows[0].rol,
       'cliente',

@@ -49,6 +49,7 @@
       <div class="panel-head">
         <h1 id="panel-bienvenida">Panel</h1>
         <div class="panel-actions">
+          <a class="btn btn-ghost" href="/barra.html">Cola de barra</a>
           <button class="btn btn-ghost" id="btn-refrescar">Actualizar</button>
           <button class="btn btn-ghost" id="btn-logout">Cerrar sesión</button>
         </div>
@@ -77,6 +78,7 @@
         <div class="card">
           <h3>Pedidos de todas las mesas</h3>
           <div class="table-wrap"><table id="tabla-pedidos"></table></div>
+          <p class="form-feedback" id="pedidos-feedback"></p>
         </div>
       </div>
 
@@ -148,10 +150,14 @@
           <h3>Ventas por origen</h3>
           <div class="inline-form">
             <label class="field">
-              <span>Origen</span>
-              <input type="text" id="reporte-variedad" placeholder="Brasil">
+              <span>Desde</span>
+              <input type="date" id="reporte-desde">
             </label>
-            <button class="btn btn-primary" id="btn-reporte-variedad">Consultar</button>
+            <label class="field">
+              <span>Hasta</span>
+              <input type="date" id="reporte-hasta">
+            </label>
+            <button type="button" class="btn btn-primary" id="btn-reporte-origen">Consultar</button>
           </div>
           <div class="table-wrap"><table id="tabla-ventas"></table></div>
           <p class="form-feedback" id="reporte-feedback"></p>
@@ -163,6 +169,7 @@
         <div class="card">
           <h3>Usuarios del sistema</h3>
           <div class="table-wrap"><table id="tabla-usuarios"></table></div>
+          <p class="form-feedback" id="usuarios-feedback"></p>
         </div>
         <div class="card">
           <h3>Cambiar mi contraseña</h3>
@@ -191,10 +198,10 @@
           </div>
 
           <div class="card">
-            <h3>Diagnóstico del servidor</h3>
-            <p class="muted small">Muestra el estado interno del servidor.</p>
-            <button class="btn btn-ghost" id="btn-diagnostico">Ver diagnóstico</button>
-            <pre class="output" id="salida-diagnostico"></pre>
+            <h3>Estado del servicio GraphQL</h3>
+            <p class="muted small">Comprueba que el endpoint <code>/graphql</code> responda correctamente.</p>
+            <button type="button" class="btn btn-ghost" id="btn-salud-graphql">Verificar estado</button>
+            <pre class="output" id="salida-salud"></pre>
           </div>
         </div>
       </div>
@@ -204,6 +211,7 @@
 </main>
 
 <script src="/js/csrf.js"></script>
+<script src="/js/graphql.js"></script>
 <script src="/js/admin.js"></script>
 </body>
 </html>

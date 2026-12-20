@@ -20,6 +20,17 @@ export interface VentaPorVariedad {
   total: Numerico;
 }
 
+export interface ReporteOrigenFila {
+  origen: string;
+  unidades: number;
+  facturado: number;
+}
+
+export interface FiltrosReporteOrigen {
+  desde?: string;
+  hasta?: string;
+}
+
 /**
  * Servicio de reportes.
  *
@@ -97,4 +108,51 @@ export async function ticketPromedio(): Promise<{ promedio: Numerico }> {
     'SELECT COALESCE(AVG(total), 0) AS promedio FROM pedidos'
   );
   return rows[0];
+}
+
+/**
+ * Reporte agrupado por origen de café (unidades y facturado) con rango de
+ * fechas opcional y consultas 100% parametrizadas. Excluye pedidos CANCELADO.
+ */
+export async function reportePorOrigen(
+  filtros: FiltrosReporteOrigen = {},
+): Promise<ReporteOrigenFila[]> {
+  const condiciones: string[] = [
+    'pr.variedad IS NOT NULL',
+    "p.estado <> 'CANCELADO'",
+  ];
+  const parametros: string[] = [];
+
+  if (filtros.desde) {
+    parametros.push(filtros.desde);
+    condiciones.push(`p.creado_en >= $${parametros.length}::timestamptz`);
+  }
+  if (filtros.hasta) {
+    parametros.push(filtros.hasta);
+    condiciones.push(`p.creado_en <= $${parametros.length}::timestamptz`);
+  }
+
+  const sql =
+    'SELECT pr.variedad AS origen,' +
+    ' COALESCE(SUM(pi.cantidad), 0) AS unidades,' +
+    ' COALESCE(SUM(pi.cantidad * pi.precio_unitario), 0) AS facturado' +
+    ' FROM pedido_items pi' +
+    ' JOIN productos pr ON pr.id = pi.producto_id' +
+    ' JOIN pedidos p ON p.id = pi.pedido_id' +
+    ' WHERE ' +
+    condiciones.join(' AND ') +
+    ' GROUP BY pr.variedad' +
+    ' ORDER BY facturado DESC, pr.variedad ASC';
+
+  const { rows } = await db.query<{
+    origen: string;
+    unidades: Numerico;
+    facturado: Numerico;
+  }>(sql, parametros);
+
+  return rows.map((fila) => ({
+    origen: fila.origen,
+    unidades: Math.round(Number(fila.unidades)),
+    facturado: Math.round(Number(fila.facturado)),
+  }));
 }
