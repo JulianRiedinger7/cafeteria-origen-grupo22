@@ -47,17 +47,17 @@ Reflexión de cada falla propia de GraphQL observada manualmente en `localhost`,
 - **Qué test la cubre:** `tests/seguridad-graphql.test.ts` (ejecutado por `npm run test:seguridad`), bloque `Falla 28`, cubriendo `CA-1` (costo > 500 → `TOO_MANY_REQUESTS` sin ejecutar resolvers), `CA-2` (evasión con fragmentos), `CA-3` (paginación `limit`/`offset` y rechazo de `limit > 50` con `BAD_USER_INPUT`) y `CA-4` (no regresión en consultas válidas).
 - **Qué cambiaría en un proyecto real:** Asignar pesos distintos por campo según su costo real de I/O (usando `graphql-query-complexity` con estimadores por directiva en el esquema), exigir paginación basada en cursores (*Relay cursor connections*) en todas las listas públicas y aplicar *rate limiting* por presupuesto de costo acumulado por usuario/IP en Redis.
 
-## Falla 29 - Batching sin límite
+## Falla 29 — Batching sin límite
 
-- **Qué es:** El batching HTTP permite enviar varias operaciones GraphQL en un mismo `POST /graphql` como un arreglo JSON. Sin limite expícito, una sola peticion puede multiplicar el trabajo del servidor (amplificacion de CPU/DB), facilitando DoS y evasion de controles por request (OWASP API4:2023 Unrestricted Resource Consumption / A05:2021 Security Misconfiguration).
+- **Qué es:** El batching HTTP permite enviar varias operaciones GraphQL en un mismo `POST /graphql` como un arreglo JSON. Sin límite explícito, una sola petición puede multiplicar el trabajo del servidor (amplificación de CPU/DB), facilitando DoS y evasión de controles por request (OWASP API4:2023 Unrestricted Resource Consumption / A05:2021 Security Misconfiguration).
 
-- **Cómo se observó en `localhost`:** Se envio a `http://localhost:3000/graphql` un `POST` con body arreglo de 2 operaciones (`[{ "query": "query A { salud }" }, { "query": "query B { salud }" }]`). Antes de declararlo explicitamente, Apollo rechazaba con HTTP 400 y mensaje nativo en ingles `Operation batching disabled.`; la politica no estaba configurada en `crearServidorApollo()` (quedaba un TODO) y no había mensaje controlado en castellano.
+- **Cómo se observó en `localhost`:** Se envió a `http://localhost:3000/graphql` un `POST` con body arreglo de 2 operaciones (`[{ "query": "query A { salud }" }, { "query": "query B { salud }" }]`). Antes de declararlo explícitamente, Apollo rechazaba con HTTP 400 y mensaje nativo en inglés `Operation batching disabled.`; la política no estaba configurada en `crearServidorApollo()` (quedaba un TODO) y no había mensaje controlado en castellano.
 
-- **Cómo se corrigió:** Se configuró explícitamente `allowBatchedHttpRequests: false` en `ApolloServer` (`src/graphql/servidor.ts`) y se mapeó el error nativo a un mensaje controlado en `src/graphql/seguridad.ts`: `BAD_USER_INPUT` + `"No se permite enviar múltiples operaciones GraphQL en una misma petición."` (sin filtrar el mensaje interno en ingl+es). No se cambió el esquema SDL.
+- **Cómo se corrigió:** Se configuró explícitamente `allowBatchedHttpRequests: false` en `ApolloServer` (`src/graphql/servidor.ts`) y se mapeó el error nativo a un mensaje controlado en `src/graphql/seguridad.ts`: `BAD_USER_INPUT` + `"No se permite enviar múltiples operaciones GraphQL en una misma petición."` (sin filtrar el mensaje interno en inglés). No se cambió el esquema SDL.
 
-- **Qué test la cubre:** `tests/seguridad-graphql.test.ts` ? "Seguridad GraphQL - Falla 29 (Batching de operaciones sin límite)": CA-1 rechaza batch en producción con mensaje controlado; CA-2 rechaza batch en no producción; CA-3 confirma no regresión (operación unica responde 200 con `data.salud`).
+- **Qué test la cubre:** `tests/seguridad-graphql.test.ts` — "Seguridad GraphQL Falla 29 (Batching de operaciones sin límite)": CA-1 rechaza batch en producción con mensaje controlado; CA-2 rechaza batch en no producción; CA-3 confirma no regresión (operación única responde 200 con `data.salud`).
 
-- **Qué cambiaría en un proyecto real:** Si hubiera clientes que requieren batching, habilitarlo con máximo estricto (p. ej. 5 operaciones por POST), costo/profundidad por operaci+on y rate limit por operación; adem?s monitorear rechazos y complementar con límite de body (Falla 32), alias (26), profundidad (27) y costo (28).
+- **Qué cambiaría en un proyecto real:** Si hubiera clientes que requieren batching, habilitarlo con máximo estricto (p. ej. 5 operaciones por POST), costo/profundidad por operación y rate limit por operación; además monitorear rechazos y complementar con límite de body (Falla 32), alias (26), profundidad (27) y costo (28).
 
 
 

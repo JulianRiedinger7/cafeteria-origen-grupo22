@@ -10,5 +10,5 @@
 - [x] **Ciclo 2 (`CA-3` — no regresión operación única):**
   - Test en rojo (si no queda cubierto): `tests/seguridad-graphql.test.ts` (`CA-3`: operación única `salud` responde 200 con data). Confirmar/ajustar → commit `test: 014 falla 29 no regresion operacion unica CA-3 (rojo)` solo si falla.
   - Verde: ajustar si hiciera falta. `npm run typecheck` y `npm run test:seguridad`.
-- [ ] **T4 (Documentación):** Completar sección **Falla 29** en `SEGURIDAD-GRAPHQL.md` y marcar tareas → commit `docs: 014 reflexion falla 29 en SEGURIDAD-GRAPHQL y tareas`.
-- [ ] **Verificación final:** `npm run codegen`, `npm run typecheck`, `npm test`, `npm run test:seguridad`, `npm run check:security`.
+- [x] **T4 (Documentación):** Completar sección **Falla 29** en `SEGURIDAD-GRAPHQL.md` y marcar tareas → commit `docs: 014 reflexion falla 29 en SEGURIDAD-GRAPHQL y tareas`.
+- [x] **Verificación final:** `npm run codegen`, `npm run typecheck`, `npm test`, `npm run test:seguridad`, `npm run check:security`.

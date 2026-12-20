@@ -23,17 +23,17 @@ const MUTACIONES_SOLO_TEST = `
 `;
 
 /** Carga el esquema SDL desde `src/graphql/schema.graphql`. */
-export function cargarTypeDefs(produccion = esProduccion()): string {
+export function cargarTypeDefs(incluirMutacionesTest = process.env.NODE_ENV === 'test'): string {
   const esquema = fs.readFileSync(RUTA_ESQUEMA, 'utf8');
-  if (!produccion) return esquema;
-  // CA-6: resetear/sembrar no se exponen en producci��n.
+  if (incluirMutacionesTest) return esquema;
+  // CA-6: resetear/sembrar existen únicamente con NODE_ENV=test (nunca en development ni production).
   const normalizado = MUTACIONES_SOLO_TEST.replace(/\r?\n/g, '\n');
   const esquemaNormalizado = esquema.replace(/\r?\n/g, '\n');
   return esquemaNormalizado.replace(normalizado, '');
 }
 
-function resolversParaEntorno(produccion: boolean): Resolvers {
-  if (!produccion) return resolvers;
+function resolversParaEntorno(incluirMutacionesTest: boolean): Resolvers {
+  if (incluirMutacionesTest) return resolvers;
 
   const mutation = { ...resolvers.Mutation } as Record<string, unknown>;
   delete mutation.resetear;
@@ -64,13 +64,14 @@ export function crearServidorApollo(
     : process.env.NODE_ENV && process.env.NODE_ENV !== 'production'
       ? process.env.NODE_ENV
       : 'development';
+  const incluirMutacionesTest = !produccion && nodeEnv === 'test';
   const plugins: ApolloServerPlugin<ContextoGraphQL>[] = produccion
     ? [ApolloServerPluginLandingPageDisabled(), ApolloServerPluginDisableSuggestions()]
     : [];
 
   return new ApolloServer<ContextoGraphQL>({
-    typeDefs: cargarTypeDefs(produccion),
-    resolvers: resolversParaEntorno(produccion),
+    typeDefs: cargarTypeDefs(incluirMutacionesTest),
+    resolvers: resolversParaEntorno(incluirMutacionesTest),
     nodeEnv,
     formatError: crearFormateadorError({ produccion }),
     validationRules: obtenerReglasValidacion(),

@@ -18,6 +18,7 @@ export async function arrancar(): Promise<void> {
     const puertoHost = process.env.APP_PORT || config.port;
     console.log(`[origen] Cafetería Origen escuchando en http://localhost:${puertoHost}`);
     console.log(`[origen] GraphQL API: http://localhost:${puertoHost}/graphql`);
+    console.log(`[origen] cola de la barra: http://localhost:${puertoHost}/barra.html`);
     console.log(`[origen] panel de administración: http://localhost:${puertoHost}/admin.html`);
   });
 }

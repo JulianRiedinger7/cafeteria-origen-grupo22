@@ -124,7 +124,7 @@ const MENSAJE_CONSULTA_INVALIDA = 'La consulta GraphQL no es válida.';
 const MENSAJE_VARIABLES_INVALIDAS =
   'Los parámetros enviados en la operación no son válidos.';
 const MENSAJE_BATCHING_DESHABILITADO =
-  'No se permite enviar m?ltiples operaciones GraphQL en una misma petici?n.';
+  'No se permite enviar múltiples operaciones GraphQL en una misma petición.';
 const MENSAJE_CALIFICACION_INVALIDA =
   'La calificación debe ser un número entero entre 1 y 5.';
 const PATRON_COERCION_VARIABLE =

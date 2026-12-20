@@ -13,10 +13,10 @@ interface UsuarioInicial {
 }
 
 /**
- * Carga los datos iniciales (usuarios y catǭlogo) si la base estǭ vac��a.
+ * Carga los datos iniciales (usuarios y catálogo) si la base está vacía.
  *
- * Las contrase��as nuevas se guardan con bcrypt. Las cuentas antiguas en texto
- * plano se migran aqu�� de forma idempotente, preservando la clave original.
+ * Las contraseñas nuevas se guardan con bcrypt. Las cuentas antiguas en texto
+ * plano se migran aquí de forma idempotente, preservando la clave original.
  */
 
 export const USUARIOS_INICIALES: UsuarioInicial[] = [
@@ -24,7 +24,7 @@ export const USUARIOS_INICIALES: UsuarioInicial[] = [
     username: 'admin',
     password: config.adminPassword,
     rol: 'admin',
-    nombre: 'Administraci��n',
+    nombre: 'Administración',
   },
   {
     username: 'valentina',
@@ -84,7 +84,7 @@ export async function inicializarBase(): Promise<void> {
     ]);
   }
 
-  // --- Catǭlogo -------------------------------------------------------------
+  // --- Catálogo -------------------------------------------------------------
   for (const producto of CATALOGO) {
     await db.query(
       `INSERT INTO productos
@@ -119,7 +119,7 @@ export async function inicializarBase(): Promise<void> {
     if (codigoPg === '42P01') {
       console.warn(
         '[init] La tabla "mesas" no existe en este volumen de PostgreSQL. ' +
-          'Ejecutǭ `docker compose down -v && docker compose up -d --build` para recrear el esquema.',
+          'Ejecutá `docker compose down -v && docker compose up -d --build` para recrear el esquema.',
       );
     } else {
       throw err;
@@ -129,9 +129,7 @@ export async function inicializarBase(): Promise<void> {
 
 /** [TEST] Limpia datos de negocio para dejar la base en estado conocido. */
 export async function resetearDatosPrueba(): Promise<void> {
-  await db.query('RESET ROLE');
-  await db.query('TRUNCATE TABLE pedido_items, pedidos, comentarios, mesas, productos, usuarios RESTART IDENTITY CASCADE');
-  await db.query('SET ROLE origen_app');
+  await db.reiniciarBaseTest();
 }
 
 /** [TEST] Restaura datos iniciales deterministas para pruebas. */
