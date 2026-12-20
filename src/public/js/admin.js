@@ -74,6 +74,11 @@
       'mutation CambiarEstadoPedido($id: ID!, $estado: EstadoPedido!) { cambiarEstadoPedido(id: $id, estado: $estado) { id estado } }',
   };
 
+  var OP_PRODUCTOS_ADMIN = {
+    operationName: 'ProductosAdmin',
+    query: 'query ProductosAdmin { productos { id nombre tipo variedad precio } }',
+  };
+
   /* ------------------------------------------------------------- utilidades */
   function $(sel) {
     return document.querySelector(sel);
@@ -235,7 +240,6 @@
   function cargarTodo() {
     cargarDatosAdmin();
     cargarPedidos();
-    // TODO (Integrante 2): reemplazar cargarProductos por Query.productos
     cargarProductos();
   }
 
@@ -598,51 +602,59 @@
       });
   }
 
-  /* =========================================================================
-     Compatibilidad para operaciones administrativas legacy de productos y
-     cambio de contraseña (fuera de las 10 funcionalidades del esquema GraphQL).
-     TODO (Integrante 2): migrar cargarProductos a Query.productos
-     ========================================================================= */
-
+  /* ------------------------------------------------------------- productos */
   function cargarProductos() {
-    api('/productos').then(function (resp) {
-      var productos = (resp && resp.data && resp.data.productos) || [];
-      productosCache = {};
-      var tabla = $('#tabla-productos');
-      if (!tabla) return;
+    return gql(OP_PRODUCTOS_ADMIN)
+      .then(function (data) {
+        var productos = (data && data.productos) || [];
+        productosCache = {};
+        var tabla = $('#tabla-productos');
+        if (!tabla) return;
 
-      var thead = crearEncabezadoTabla([
-        { texto: '#' },
-        { texto: 'Nombre' },
-        { texto: 'Tipo' },
-        { texto: 'Origen' },
-        { texto: 'Precio', clase: 'num' },
-        { texto: 'Acciones' },
-      ]);
-      var tbody = document.createElement('tbody');
+        var thead = crearEncabezadoTabla([
+          { texto: '#' },
+          { texto: 'Nombre' },
+          { texto: 'Tipo' },
+          { texto: 'Origen' },
+          { texto: 'Precio', clase: 'num' },
+          { texto: 'Acciones' },
+        ]);
+        var tbody = document.createElement('tbody');
 
-      productos.forEach(function (p) {
-        productosCache[p.id] = p;
-        var tr = document.createElement('tr');
-        tr.appendChild(crearCelda('td', p.id));
-        tr.appendChild(crearCelda('td', p.nombre));
-        tr.appendChild(crearCelda('td', p.tipo));
-        tr.appendChild(crearCelda('td', p.variedad || '—'));
-        tr.appendChild(crearCelda('td', money(p.precio), 'num'));
+        productos.forEach(function (p) {
+          productosCache[p.id] = p;
+          var tr = document.createElement('tr');
+          tr.appendChild(crearCelda('td', p.id));
+          tr.appendChild(crearCelda('td', p.nombre));
+          tr.appendChild(crearCelda('td', p.tipo));
+          tr.appendChild(crearCelda('td', p.variedad || '—'));
+          tr.appendChild(crearCelda('td', money(p.precio), 'num'));
 
-        var tdAcc = document.createElement('td');
-        var btn = crearNodo('button', 'link-danger', 'Borrar');
-        btn.type = 'button';
-        btn.setAttribute('data-borrar', String(p.id));
-        tdAcc.appendChild(btn);
-        tr.appendChild(tdAcc);
+          var tdAcc = document.createElement('td');
+          var btn = crearNodo('button', 'link-danger', 'Borrar');
+          btn.type = 'button';
+          btn.setAttribute('data-borrar', String(p.id));
+          tdAcc.appendChild(btn);
+          tr.appendChild(tdAcc);
 
-        tbody.appendChild(tr);
+          tbody.appendChild(tr);
+        });
+
+        tabla.replaceChildren(thead, tbody);
+      })
+      .catch(function (err) {
+        feedback(
+          $('#producto-feedback'),
+          'No se pudieron cargar los productos: ' + ((err && err.message) || 'error desconocido'),
+          false,
+        );
       });
-
-      tabla.replaceChildren(thead, tbody);
-    });
   }
+
+  /* =========================================================================
+     Operaciones administrativas heredadas del TP4 sin mutación en el contrato
+     GraphQL de las 10 funcionalidades (ABM de productos y cambio de contraseña).
+     ========================================================================= */
 
   function guardarProducto(evento) {
     evento.preventDefault();
