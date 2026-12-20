@@ -4,6 +4,8 @@
 > migrada de REST (TP4) a **GraphQL con Apollo Server 4** bajo metodología
 > **Spec-Driven Development (`specs/`) + TDD incremental** y endurecida contra
 > vulnerabilidades OWASP Top 10 y fallas específicas de GraphQL.
+>
+> 🎥 **Video de presentación (Google Drive):** [Ver `video-tp-graphql.mp4`](https://drive.google.com/file/d/1IAaYoZ3DnvsQSpVnRX4RPQiAKL2b0fs-/view)
 
 El sitio público (`index.html` / `app.js`), la cola de la barra (`barra.html` / `barra.js`) y el panel de administración (`admin.html` / `admin.js`)
 operan sobre `POST /graphql` a través del cliente compartido [`src/public/js/graphql.js`](src/public/js/graphql.js),
@@ -70,6 +72,15 @@ docker compose down -v         # bajar TODO y borrar el volumen de PostgreSQL
 ## 2. Usuarios y credenciales de prueba
 
 En desarrollo/test (`NODE_ENV !== 'production'`), `src/inicializar.ts` siembra los usuarios iniciales (`admin`, `valentina`, `barista`, `mozo`, `cliente`) tomando sus contraseñas de variables de entorno (`ADMIN_PASSWORD`, `VALENTINA_PASSWORD`, `BARISTA_PASSWORD`, `MOZO_PASSWORD`, `CLIENTE_PASSWORD`) o generando claves aleatorias en desarrollo si no están definidas, siempre almacenadas con hash **bcrypt**.
+
+> **¿Cómo ver las contraseñas autogeneradas para ingresar al panel (`/admin.html`) o a la barra (`/barra.html`)?**
+> Al levantar con Docker Compose sin definir las variables `*_PASSWORD`, la aplicación imprime las claves temporales de cada usuario al inicializarse. Podés consultarlas ejecutando:
+>
+> ```bash
+> docker compose logs app
+> ```
+>
+> *(Buscá las líneas `[init] Usuario "<usuario>" creado con clave temporal: ...`. Si recreás el volumen con `docker compose down -v`, se generan claves nuevas al volver a levantar.)*
 
 | Usuario | Rol | Uso |
 |---|---|---|
