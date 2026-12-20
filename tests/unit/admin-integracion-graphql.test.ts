@@ -563,3 +563,146 @@ describe('Integración GraphQL del panel admin (Spec 021) · CA-4 (Pedidos)', ()
     expect(urlsRest.some((u) => u.startsWith('/pedidos'))).toBe(false);
   });
 });
+
+describe('Integración GraphQL del panel admin (Spec 021) · CA-5 (Productos y seguridad)', () => {
+  test('CA-5: cargarProductos usa Query.productos (ProductosAdmin) sin GET /api/productos y muestra errores en #producto-feedback', async () => {
+    const env = crearEntornoAdmin({
+      ejecutarImpl: async (op) => {
+        if (op.operationName === 'Yo') {
+          return { yo: { id: '2', usuario: 'valentina', rol: 'ADMIN', nombre: 'Valentina' } };
+        }
+        if (op.operationName === 'DatosPanelAdmin') {
+          return { usuarios: [], reportePorOrigen: [] };
+        }
+        if (op.operationName === 'PedidosAdmin') {
+          return { pedidos: [] };
+        }
+        if (op.operationName === 'ProductosAdmin') {
+          return {
+            productos: [
+              {
+                id: '1',
+                nombre: 'Espresso Mediano Colombia',
+                tipo: 'ESPRESSO',
+                variedad: 'Colombia',
+                precio: 4600,
+              },
+              {
+                id: '19',
+                nombre: 'Muffin de arándanos',
+                tipo: 'PASTELERIA',
+                variedad: null,
+                precio: 2500,
+              },
+            ],
+          };
+        }
+        return {};
+      },
+    });
+    await esperarMicrotareas();
+
+    const llamadasProductos = env.ejecutarMock.mock.calls.filter(
+      ([op]) => op.operationName === 'ProductosAdmin',
+    );
+    expect(llamadasProductos).toHaveLength(1);
+    expect(llamadasProductos[0][0].query).toContain('productos');
+
+    const urlsRest = env.apiRestMock.mock.calls.map(([u]) => u);
+    expect(urlsRest).not.toContain('/productos');
+
+    const tablaProductos = env.obtener('tabla-productos');
+    expect(tablaProductos.textContent).toContain('Espresso Mediano Colombia');
+    expect(tablaProductos.textContent).toContain('Colombia');
+    expect(tablaProductos.textContent).toContain('Muffin de arándanos');
+
+    // Error al cargar productos → se informa en #producto-feedback
+    const envError = crearEntornoAdmin({
+      ejecutarImpl: async (op) => {
+        if (op.operationName === 'Yo') {
+          return { yo: { id: '2', usuario: 'valentina', rol: 'ADMIN', nombre: 'Valentina' } };
+        }
+        if (op.operationName === 'DatosPanelAdmin') {
+          return { usuarios: [], reportePorOrigen: [] };
+        }
+        if (op.operationName === 'PedidosAdmin') {
+          return { pedidos: [] };
+        }
+        if (op.operationName === 'ProductosAdmin') {
+          throw new Error('Error temporal de catálogo.');
+        }
+        return {};
+      },
+    });
+    await esperarMicrotareas();
+
+    expect(envError.obtener('producto-feedback').textContent).toContain(
+      'Error temporal de catálogo.',
+    );
+  });
+
+  test('CA-5: payloads XSS en pedidos y productos se renderizan literalmente y no quedan TODO ni llamadas REST a /pedidos o /productos', async () => {
+    const codigoAdmin = fs.readFileSync(RUTA_ADMIN_JS, 'utf8');
+    expect(codigoAdmin).not.toMatch(/TODO\s*\(Integrante/i);
+    expect(codigoAdmin).not.toContain("api('/pedidos')");
+    expect(codigoAdmin).not.toContain("api('/productos')");
+    expect(codigoAdmin).not.toContain('/pedidos/');
+    expect(codigoAdmin).not.toMatch(/\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b/);
+
+    const payloadImg = '<img src=x onerror=alert(1)>';
+    const payloadScript = '<script>alert(1)</script>';
+    const env = crearEntornoAdmin({
+      ejecutarImpl: async (op) => {
+        if (op.operationName === 'Yo') {
+          return { yo: { id: '2', usuario: 'valentina', rol: 'ADMIN', nombre: 'Valentina' } };
+        }
+        if (op.operationName === 'DatosPanelAdmin') {
+          return { usuarios: [], reportePorOrigen: [] };
+        }
+        if (op.operationName === 'PedidosAdmin') {
+          return {
+            pedidos: [
+              {
+                id: payloadScript,
+                estado: 'PENDIENTE',
+                total: 4600,
+                creadoEn: '2026-12-20T12:00:00.000Z',
+                mesa: { id: '1', numero: 1 },
+              },
+            ],
+          };
+        }
+        if (op.operationName === 'ProductosAdmin') {
+          return {
+            productos: [
+              {
+                id: '1',
+                nombre: payloadImg,
+                tipo: 'ESPRESSO',
+                variedad: payloadScript,
+                precio: 4600,
+              },
+            ],
+          };
+        }
+        return {};
+      },
+    });
+    await esperarMicrotareas();
+
+    expect(env.registroInsertHtml).toEqual([]);
+    expect(env.obtener('tabla-pedidos').textContent).toContain(payloadScript);
+    expect(env.obtener('tabla-productos').textContent).toContain(payloadImg);
+    expect(env.obtener('tabla-productos').textContent).toContain(payloadScript);
+
+    const nodosPeligrosos = [
+      ...env
+        .obtener('tabla-pedidos')
+        .buscarTodos((n) => n.tagName === 'IMG' || n.tagName === 'SCRIPT'),
+      ...env
+        .obtener('tabla-productos')
+        .buscarTodos((n) => n.tagName === 'IMG' || n.tagName === 'SCRIPT'),
+    ];
+    expect(nodosPeligrosos).toEqual([]);
+  });
+});
