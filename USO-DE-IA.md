@@ -30,6 +30,32 @@ Registro de al menos **5 entradas** donde el agente produjo código incorrecto, 
 
 ---
 
+## Entrada 3 — Código de error sobreescrito y multiplicador excesivo en límite de costo (Falla 28)
+
+- **Integrante:** Integrante 3 (Clara)
+- **Fecha:** 2026-12-20
+- **Qué se le pidió al agente:** Implementar la regla AST de límite de costo (`crearReglaLimiteCosto(500)`) en `src/graphql/seguridad.ts` para rechazar consultas costosas con `extensions.code = "TOO_MANY_REQUESTS"` antes de ejecutar resolvers, sin romper las consultas legítimas existentes.
+- **Qué devolvió el agente:**
+  1. En `crearReglaLimiteCosto`, el agente reportó el `GraphQLError` con `extensions: { code: 'TOO_MANY_REQUESTS', esErrorControlado: true }`, pero `crearFormateadorError()` tenía hardcodeado `extensions: { code: 'BAD_USER_INPUT' }` para todo error de validación marcado con `esErrorControlado: true`.
+  2. Además, asignó multiplicador `2` a campos de objeto único (`mesa`, `producto`), elevando el costo de la consulta válida de profundidad 6 (`ConsultaProfundidadPermitida` de Falla 27) por encima de `500`.
+- **Qué estaba mal o era incompleto:** Las consultas costosas terminaban devolviendo `BAD_USER_INPUT` en lugar de `TOO_MANY_REQUESTS`, y una consulta válida de profundidad 6 quedaba bloqueada por costo.
+- **Cómo se detectó (test o revisión de PR):** Al correr `npm run test:seguridad` (`tests/seguridad-graphql.test.ts`): `Falla 28 CA-1/CA-2` falló con `AssertionError: expected { code: 'BAD_USER_INPUT' } to deeply equal { code: 'TOO_MANY_REQUESTS' }`, y `Falla 27 CA-3` falló con `expected 400 to be 200`.
+- **Cómo se corrigió:** Se agregó `codigoControlado: 'TOO_MANY_REQUESTS'` en las extensiones del error de `crearReglaLimiteCosto` y se actualizó `crearFormateadorError()` para preservar `codigoControlado`; y se dejó multiplicador `1` para objetos únicos (reservando multiplicadores `10`/`3` para listas como `pedidos` e `items`), pasando `70/70` en `npm run test:seguridad`.
+
+---
+
+## Entrada 4 — Exportaciones duplicadas en `pedidos.service.ts` al agregar batching de DataLoader (F10)
+
+- **Integrante:** Integrante 3 (Clara)
+- **Fecha:** 2026-12-19
+- **Qué se le pidió al agente:** Agregar las funciones batch `obtenerMesasPorIds`, `obtenerProductosPorIds` y `obtenerItemsPorPedidosIds` en `src/services/pedidos.service.ts` para conectarlas con `DataLoader` en `src/graphql/loaders.ts`.
+- **Qué devolvió el agente:** Al editar `src/services/pedidos.service.ts` usando un bloque `Target` corto que coincidía exactamente con el cierre de dos funciones distintas (`obtenerPedidoPorId` y `cambiarEstadoPedido`), la herramienta aplicó el reemplazo dos veces y duplicó las tres funciones exportadas en el archivo.
+- **Qué estaba mal:** El archivo dejó de compilar y falló al importarse en Vitest.
+- **Cómo se detectó (test o revisión de PR):** Al ejecutar `npm run typecheck` (`TS2323: Cannot redeclare exported variable`) y `npx vitest run tests/unit/loaders.test.ts` (`RolldownError: Duplicated export`).
+- **Cómo se corrigió:** Se eliminó el bloque duplicado en `src/services/pedidos.service.ts` usando un contexto único de líneas vecinas, tras lo cual `npm run typecheck` pasó con `0` errores y `tests/unit/loaders.test.ts` pasó `2/2`.
+
+---
+
 ## Entrada 3 — Corrupción UTF-8 y edición colateral de tests existentes al implementar bloqueo de batching (Falla 29)
 
 - **Integrante:** Integrante 2 (Matías)

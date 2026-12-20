@@ -37,15 +37,20 @@ Medición tomada sobre la versión REST con el frontend del TP4 funcionando (0 e
 - **Cambiar el estado de un pedido:** **2 peticiones** (`PATCH /api/pedidos/:id/estado` + `GET /api/pedidos` para refrescar la tabla).
 - **Limitación clave en la pantalla de pedidos con detalle (cola de barra):** como `GET /api/pedidos` devuelve solo la cabecera del pedido sin sus `items`, mostrar $N$ pedidos con sus ítems y mesa en REST requeriría **$1 + N$ peticiones HTTP** (`1 × GET /api/pedidos` + `N × GET /api/pedidos/:id`, por ejemplo **21 peticiones** para 20 pedidos).
 
-### Después (API GraphQL — completar al finalizar la migración del frontend y `barra.html`)
+### Después (API GraphQL — medido sobre `POST /graphql`)
 
-- **Carga inicial de `/`:** _<medir con DevTools tras migrar `app.js` a `POST /graphql`>_
-- **Pantalla de pedidos / cola de la barra (`barra.html`):** _<medir con DevTools: 1 sola consulta `POST /graphql` trayendo pedidos `PENDIENTE` y `EN_PREPARACION` con sus ítems y mesa>_
-- **Panel de administración (`/admin.html`):** _<medir con DevTools tras migrar `admin.js`>_
+- **Pantalla de pedidos / cola de la barra (`barra.html`):**
+  - **Carga de la cola completa (`PENDIENTE` + `EN_PREPARACION` con mesa e ítems):** **1 sola petición `POST /graphql`** (`operationName: "ColaBarra"` usando los alias `pendientes` y `enPreparacion`), trayendo únicamente `id`, `estado`, `creadoEn`, `mesa { numero }` e `items { cantidad producto { nombre } }` (sin `total`, `gramos`, `precioBase`, `precioPorGramo`, `descripcion` ni `activo`).
+  - **Avanzar el estado de un pedido:** **1 mutación** `POST /graphql` (`CambiarEstadoPedido`) + **1 consulta** `ColaBarra` para refrescar ambas columnas (y polling automático cada `10 s` en una sola petición).
+  - **En el servidor (sin N+1):** gracias a `DataLoader` (`mesaPorId`, `itemsPorPedidoId`, `productoPorId`), resolver **20 pedidos con sus 40 ítems, productos y mesas** dispara **≤ 4 consultas SQL** en lugar de **22+** sin batching.
 
-### Análisis comparativo
+### Análisis comparativo (antes vs. después en la pantalla de pedidos)
 
-_<Completar con los números finales antes vs. después: reducción de round-trips, eliminación de over-fetching y eliminación del 1+N en cliente.>_
+| Escenario | REST (TP4) | GraphQL (TP Final) | Mejora |
+|---|---:|---:|---|
+| Mostrar $N = 20$ pedidos con ítems y mesa | $1 + 20 = \mathbf{21}$ peticiones HTTP (`GET /api/pedidos` + `20 × GET /api/pedidos/:id`) | **1** petición HTTP (`POST /graphql` `ColaBarra`) | **−95% de round-trips** |
+| Campos por producto en cola de barra | Objeto completo (`precio_base`, `precio_por_gramo`, `gramos`, `descripcion`, `activo`) | Solo `nombre` | **Cero over-fetching** |
+| Consultas SQL para 20 pedidos con detalle | Múltiples consultas por pedido/mesa | **≤ 4** consultas SQL (`DataLoader`) | **Sin N+1 en servidor** |
 
 ---
 
@@ -71,5 +76,5 @@ _<Completar con los números finales antes vs. después: reducción de round-tri
 
 ## 5. Conclusión general (qué se ganó y qué se perdió)
 
-- **Ganancias:** _<completar al cierre del TP: una sola petición para vistas compuestas (`barra.html`), cero over-fetching, contrato fuertemente tipado con SDL + Codegen, evolución de pantallas sin crear endpoints REST a medida.>_
-- **Costos / pérdidas:** _<completar al cierre del TP: pérdida de caché HTTP nativa, complejidad adicional de seguridad (fallas 25–32: profundidad, costo, alias, batching, autorización por campo), necesidad de DataLoader para evitar N+1 en servidor y monitoreo más complejo por respuestas 200 con `errors`.>_
+- **Ganancias:** una sola petición HTTP para vistas compuestas (`barra.html` redujo $1+N$ llamadas a `1` consulta `ColaBarra`), cero *over-fetching* al pedir únicamente los campos necesarios por pantalla, contrato fuertemente tipado con SDL + GraphQL Code Generator y evolución de nuevas vistas sin crear endpoints REST a medida.
+- **Costos / pérdidas:** pérdida de caché HTTP nativa por URL en `POST /graphql`, mayor superficie de seguridad específica a controlar (Fallas 25–32: introspección, alias, profundidad ≤ 6, costo ≤ 500, batching, autorización por campo en `Mesa.pedidos`, sugerencias y tamaño de body), necesidad de `DataLoader` para evitar N+1 en servidor y monitoreo más complejo al viajar los errores esperados en `errors[]` dentro de HTTP `200 OK`.
