@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cola de la barra — Cafetería Origen</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#9749;</text></svg>">
+</head>
+<body class="admin-body">
+
+<header class="site-header admin-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark">O</span>
+      <span class="brand-text">
+        <strong>Origen</strong>
+        <small>cola de la barra</small>
+      </span>
+    </a>
+    <div class="admin-user" id="barra-usuario"></div>
+  </div>
+</header>
+
+<main class="admin-main">
+  <div class="wrap">
+
+    <!-- ============ LOGIN ============ -->
+    <section class="card login-card" id="vista-login">
+      <h1>Cola de la barra</h1>
+      <p class="muted">Iniciá sesión con usuario de barra o administración.</p>
+      <form id="form-login" novalidate>
+        <label class="field">
+          <span>Usuario</span>
+          <input type="text" id="login-usuario" name="username" required placeholder="barista">
+        </label>
+        <label class="field">
+          <span>Contraseña</span>
+          <input type="password" id="login-password" name="password" required placeholder="••••••••">
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+        <p class="form-feedback" id="login-feedback"></p>
+      </form>
+    </section>
+
+    <!-- ============ COLA DE LA BARRA ============ -->
+    <section id="vista-barra" hidden>
+      <div class="panel-head">
+        <div>
+          <h1>Pedidos en barra</h1>
+          <p class="muted small">Actualización automática cada 10 segundos</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn btn-ghost" id="btn-refrescar">Actualizar</button>
+          <button type="button" class="btn btn-ghost" id="btn-logout">Cerrar sesión</button>
+        </div>
+      </div>
+
+      <p class="form-feedback" id="barra-feedback"></p>
+
+      <div class="two-col">
+        <div class="card">
+          <h2>Pendientes</h2>
+          <div id="lista-pendientes">
+            <p class="empty">Cargando pedidos…</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>En preparación</h2>
+          <div id="lista-en-preparacion">
+            <p class="empty">Cargando pedidos…</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<script src="/js/csrf.js"></script>
+<script src="/js/graphql.js"></script>
+<script src="/js/barra.js"></script>
+</body>
+</html>
