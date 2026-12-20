@@ -59,9 +59,9 @@ export type Mutation = {
   crearResena: Resena;
   /** Elimina una reseña por id (solo ADMIN). */
   eliminarResena: Resena;
-  /** Inicia sesi��n, crea la sesi��n en servidor y env��a la cookie sid. */
+  /** Inicia sesión, crea la sesión en servidor y envía la cookie sid. */
   login: Usuario;
-  /** Invalida la sesi��n en el servidor y limpia la cookie sid. */
+  /** Invalida la sesión en el servidor y limpia la cookie sid. */
   logout: Scalars['Boolean']['output'];
   /** Verifica conectividad contra un host de la lista blanca sin shell (solo ADMIN). */
   probarConexion: Scalars['Boolean']['output'];
@@ -147,21 +147,21 @@ export type Query = {
   pedido?: Maybe<Pedido>;
   /** Lista pedidos filtrando opcionalmente por mesaId y estado, con paginación acotada (solo BARISTA, MOZO, ADMIN). */
   pedidos: Array<Pedido>;
-  /** Obtiene un producto activo del catǭlogo por su identificador. */
+  /** Obtiene un producto activo del catálogo por su identificador. */
   producto: Producto;
-  /** Lista productos activos del catǭlogo aplicando filtros opcionales. */
+  /** Lista productos activos del catálogo aplicando filtros opcionales. */
   productos: Array<Producto>;
-  /** Agrupa unidades vendidas y facturaci��n por origen de cafǸ (solo ADMIN). */
+  /** Agrupa unidades vendidas y facturación por origen de café (solo ADMIN). */
   reportePorOrigen: Array<ReporteOrigen>;
   /** Lista reseñas públicas, de la más nueva a la más vieja. */
   resenias: Array<Resena>;
-  /** Verifica que el endpoint GraphQL estǸ operativo. */
+  /** Verifica que el endpoint GraphQL esté operativo. */
   salud: Scalars['String']['output'];
   /** Lista todos los usuarios del sistema (solo ADMIN). */
   usuarios: Array<Usuario>;
-  /** Lista las variedades (or��genes) disponibles ordenadas alfabǸticamente. */
+  /** Lista las variedades (orígenes) disponibles ordenadas alfabéticamente. */
   variedades: Array<Scalars['String']['output']>;
-  /** Devuelve el usuario autenticado de la sesi��n actual o null si es an��nimo. */
+  /** Devuelve el usuario autenticado de la sesión actual o null si es anónimo. */
   yo?: Maybe<Usuario>;
 };
 

@@ -80,7 +80,7 @@
     if (!select) return;
     var actual = select.value;
     select.textContent = '';
-    var optTodos = crearNodo('option', null, 'Todos los or?genes');
+    var optTodos = crearNodo('option', null, 'Todos los orígenes');
     optTodos.setAttribute('value', '');
     select.appendChild(optTodos);
     (variedades || []).forEach(function (v) {
@@ -233,7 +233,7 @@
     var total = 0;
 
     if (estado.carrito.length === 0) {
-      cont.replaceChildren(crearNodo('p', 'empty', 'El carrito est? vac?o.'));
+      cont.replaceChildren(crearNodo('p', 'empty', 'El carrito está vacío.'));
       lista.replaceChildren();
       $('#resumen-total').textContent = money(0);
       return;
@@ -276,7 +276,7 @@
       fragCarrito.appendChild(row);
 
       var li = document.createElement('li');
-      li.appendChild(crearNodo('span', null, String(item.nombre) + ' ? ' + String(item.cantidad)));
+      li.appendChild(crearNodo('span', null, String(item.nombre) + ' × ' + String(item.cantidad)));
       li.appendChild(crearNodo('span', null, money(subtotal)));
       fragResumen.appendChild(li);
     });
@@ -322,7 +322,7 @@
       .then(function (data) {
         var pedido = data && data.crearPedido;
         feedback.className = 'form-feedback is-ok';
-        var mensaje = '?Pedido #' + String(pedido && pedido.id) + ' recibido! Total ' + money(pedido && pedido.total) + '.';
+        var mensaje = '¡Pedido #' + String(pedido && pedido.id) + ' recibido! Total ' + money(pedido && pedido.total) + '.';
         if (pedido && pedido.mesa && pedido.mesa.numero != null) {
           mensaje += ' Te atendemos en la mesa ' + pedido.mesa.numero + '.';
         }
@@ -338,7 +338,7 @@
       });
   }
 
-  /* --------------------------------------------------------------- rese?as */
+  /* --------------------------------------------------------------- reseñas */
   var RESENAS_QUERY = {
     operationName: 'Resenas',
     query: 'query Resenas { resenias { id autor texto calificacion creadoEn } }',
@@ -365,14 +365,14 @@
 
     return promesa.then(function (resp) {
       if (!resp.ok || !resp.comentarios || resp.comentarios.length === 0) {
-        cont.replaceChildren(crearNodo('p', 'empty', 'Todav?a no hay rese?as. ?S? el primero!'));
+        cont.replaceChildren(crearNodo('p', 'empty', 'Todavía no hay reseñas. ¡Sé el primero!'));
         return;
       }
       cont.replaceChildren();
       resp.comentarios.forEach(function (c) {
         var estrellas = '';
         var i;
-        for (i = 0; i < Number(c.calificacion || 0); i++) estrellas += '?';
+        for (i = 0; i < Number(c.calificacion || 0); i++) estrellas += '★';
 
         var article = document.createElement('article');
         article.className = 'review';
@@ -403,7 +403,7 @@
     evento.preventDefault();
     var feedback = $('#resena-feedback');
     feedback.className = 'form-feedback';
-    feedback.textContent = 'Publicando?';
+    feedback.textContent = 'Publicando…';
 
     var variables = {
       autor: $('#resena-autor').value,
@@ -431,7 +431,7 @@
         return;
       }
       feedback.className = 'form-feedback is-ok';
-      feedback.textContent = '?Gracias por tu rese?a!';
+      feedback.textContent = '¡Gracias por tu reseña!';
       $('#form-resena').reset();
     cargarResenias();
     });
