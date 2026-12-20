@@ -9,7 +9,7 @@ import {
   TipoProducto as TipoProductoGraphql,
   type Resolvers,
 } from '../generados/resolvers-types';
-import { mapearPedidoGraphql } from '../mappers/pedido.mapper';
+import { mapearPedidoBaseGraphql, mapearPedidoGraphql } from '../mappers/pedido.mapper';
 import {
   mapearProductoGraphql,
   tipoProductoGraphqlADb,
@@ -116,11 +116,11 @@ export const queryResolvers: Pick<Resolvers, 'Query'> = {
     pedidos: async (_parent, args, contexto) => {
       exigirRol(contexto, ['barista', 'mozo', 'admin']);
       const entrada = validarConZod(esquemaFiltrosPedidos, args);
-      const lista = await pedidos.listarPedidos({
+      const lista = await pedidos.listarPedidosSinDetalle({
         mesaId: entrada.mesaId ?? undefined,
         estado: entrada.estado ?? undefined,
       });
-      return lista.map(mapearPedidoGraphql);
+      return lista.map(mapearPedidoBaseGraphql);
     },
 
     variedades: async () => {

@@ -1,8 +1,8 @@
-import type { Mesa as MesaDb } from '../../tipos';
-import type { PedidoDetalle } from '../../services/pedidos.service';
+import type { Mesa as MesaDb, Pedido as PedidoDb } from '../../tipos';
+import type { PedidoDetalle, PedidoItemBase } from '../../services/pedidos.service';
 import {
   EstadoPedido,
-  type ItemPedido as ItemPedidoGraphql,
+  type Producto as ProductoGraphql,
 } from '../generados/resolvers-types';
 import { mapearProductoGraphql } from './producto.mapper';
 
@@ -11,12 +11,19 @@ export interface MesaPadreGraphql {
   numero: number;
 }
 
+export interface ItemPedidoPadreGraphql {
+  productoId: number;
+  producto?: ProductoGraphql;
+  cantidad: number;
+  subtotal: number;
+}
+
 export interface PedidoPadreGraphql {
   id: string;
   mesaId: number | null;
   mesa?: MesaPadreGraphql | null;
   estado: EstadoPedido;
-  items: ItemPedidoGraphql[];
+  items?: ItemPedidoPadreGraphql[];
   total: number;
   creadoEn: string;
 }
@@ -40,6 +47,25 @@ export function mapearMesaGraphql(mesa: MesaDb): MesaPadreGraphql {
   };
 }
 
+export function mapearItemBaseGraphql(item: PedidoItemBase): ItemPedidoPadreGraphql {
+  const precioUnitario = Math.round(Number(item.precio_unitario));
+  return {
+    productoId: item.producto_id,
+    cantidad: item.cantidad,
+    subtotal: precioUnitario * item.cantidad,
+  };
+}
+
+export function mapearPedidoBaseGraphql(pedido: PedidoDb): PedidoPadreGraphql {
+  return {
+    id: String(pedido.id),
+    mesaId: pedido.mesa_id ?? null,
+    estado: estadoPedidoDbAGraphql(pedido.estado),
+    total: Math.round(Number(pedido.total)),
+    creadoEn: new Date(pedido.creado_en).toISOString(),
+  };
+}
+
 export function mapearPedidoGraphql(detalle: PedidoDetalle): PedidoPadreGraphql {
   return {
     id: String(detalle.pedido.id),
@@ -49,6 +75,7 @@ export function mapearPedidoGraphql(detalle: PedidoDetalle): PedidoPadreGraphql 
       : {}),
     estado: estadoPedidoDbAGraphql(detalle.pedido.estado),
     items: detalle.items.map((item) => ({
+      productoId: item.producto.id,
       producto: mapearProductoGraphql(item.producto),
       cantidad: item.cantidad,
       subtotal: item.subtotal,

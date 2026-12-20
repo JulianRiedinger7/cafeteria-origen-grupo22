@@ -391,6 +391,31 @@ export interface FiltrosPedidos {
   estado?: string;
 }
 
+/** Lista pedidos (solo fila base) filtrando opcionalmente por `mesaId` y `estado` (F10). */
+export async function listarPedidosSinDetalle(
+  filtros: FiltrosPedidos = {},
+): Promise<Pedido[]> {
+  const condiciones: string[] = [];
+  const parametros: Array<number | string> = [];
+
+  if (filtros.mesaId !== undefined) {
+    parametros.push(filtros.mesaId);
+    condiciones.push(`mesa_id = $${parametros.length}`);
+  }
+  if (filtros.estado !== undefined) {
+    parametros.push(filtros.estado);
+    condiciones.push(`estado = $${parametros.length}`);
+  }
+
+  const sql =
+    'SELECT * FROM pedidos' +
+    (condiciones.length ? ` WHERE ${condiciones.join(' AND ')}` : '') +
+    ' ORDER BY id ASC';
+
+  const { rows } = await db.query<Pedido>(sql, parametros);
+  return rows;
+}
+
 /** Lista pedidos filtrando opcionalmente por `mesaId` y `estado` en orden FIFO (F6). */
 export async function listarPedidos(filtros: FiltrosPedidos = {}): Promise<PedidoDetalle[]> {
   const condiciones: string[] = [];

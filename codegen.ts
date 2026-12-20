@@ -13,6 +13,7 @@ const config: CodegenConfig = {
         mappers: {
           Mesa: '../mappers/pedido.mapper#MesaPadreGraphql',
           Pedido: '../mappers/pedido.mapper#PedidoPadreGraphql',
+          ItemPedido: '../mappers/pedido.mapper#ItemPedidoPadreGraphql',
         },
       },
     },
