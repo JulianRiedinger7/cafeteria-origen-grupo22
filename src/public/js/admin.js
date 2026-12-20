@@ -5,7 +5,7 @@
   'use strict';
 
   var ROLES_GRAPHQL = ['CLIENTE', 'MOZO', 'BARISTA', 'ADMIN'];
-  var ESTADOS_PEDIDO_TEMPORAL = ['abierto', 'preparando', 'listo', 'entregado'];
+  var ESTADOS_PEDIDO_GRAPHQL = ['PENDIENTE', 'EN_PREPARACION', 'LISTO', 'ENTREGADO', 'CANCELADO'];
 
   var usuario = null;
   var productosCache = {};
@@ -62,6 +62,23 @@
     query: 'query Salud { salud }',
   };
 
+  var OP_PEDIDOS_ADMIN = {
+    operationName: 'PedidosAdmin',
+    query:
+      'query PedidosAdmin { pedidos { id estado total creadoEn mesa { id numero } } }',
+  };
+
+  var OP_CAMBIAR_ESTADO_PEDIDO = {
+    operationName: 'CambiarEstadoPedido',
+    query:
+      'mutation CambiarEstadoPedido($id: ID!, $estado: EstadoPedido!) { cambiarEstadoPedido(id: $id, estado: $estado) { id estado } }',
+  };
+
+  var OP_PRODUCTOS_ADMIN = {
+    operationName: 'ProductosAdmin',
+    query: 'query ProductosAdmin { productos { id nombre tipo variedad precio } }',
+  };
+
   /* ------------------------------------------------------------- utilidades */
   function $(sel) {
     return document.querySelector(sel);
@@ -107,14 +124,6 @@
   function putJSON(url, cuerpo) {
     return api(url, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cuerpo || {}),
-    });
-  }
-
-  function patchJSON(url, cuerpo) {
-    return api(url, {
-      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(cuerpo || {}),
     });
@@ -230,7 +239,6 @@
 
   function cargarTodo() {
     cargarDatosAdmin();
-    // TODO (Integrante 2 / Integrante 3): reemplazar cuando existan Query.pedidos y Query.productos
     cargarPedidos();
     cargarProductos();
   }
@@ -501,11 +509,7 @@
       });
   }
 
-  /* =========================================================================
-     Compatibilidad temporal para pestañas cuyos resolvers GraphQL pertenecen
-     a Integrante 2 (catálogo CRUD) e Integrante 3 (pedidos/estados).
-     TODO (Integrante 2 / 3): migrar estas funciones a OrigenGraphQL.ejecutar
-     ========================================================================= */
+  /* --------------------------------------------------------------- pedidos */
   function renderTablaPedidos(tabla, filas, conAcciones) {
     if (!tabla) return;
     if (!filas || filas.length === 0) {
@@ -516,7 +520,6 @@
     var cols = [
       { texto: '#' },
       { texto: 'Mesa' },
-      { texto: 'Cliente' },
       { texto: 'Estado' },
       { texto: 'Total', clase: 'num' },
       { texto: 'Fecha' },
@@ -529,21 +532,23 @@
     filas.forEach(function (p) {
       var tr = document.createElement('tr');
       tr.appendChild(crearCelda('td', p.id));
-      tr.appendChild(crearCelda('td', p.mesa));
-      tr.appendChild(crearCelda('td', p.cliente));
+
+      var destino = p.mesa && p.mesa.numero != null ? 'Mesa ' + String(p.mesa.numero) : 'Barra';
+      tr.appendChild(crearCelda('td', destino));
 
       var tdEstado = document.createElement('td');
       tdEstado.appendChild(crearNodo('span', 'badge badge-' + String(p.estado || ''), p.estado));
       tr.appendChild(tdEstado);
 
       tr.appendChild(crearCelda('td', money(p.total), 'num'));
-      tr.appendChild(crearCelda('td', new Date(p.creado_en).toLocaleString('es-AR')));
+      var fecha = p.creadoEn ? new Date(p.creadoEn).toLocaleString('es-AR') : '—';
+      tr.appendChild(crearCelda('td', fecha));
 
       if (conAcciones) {
         var tdAcc = document.createElement('td');
         var sel = crearNodo('select', 'sel-estado');
         sel.setAttribute('data-pedido', String(p.id));
-        ESTADOS_PEDIDO_TEMPORAL.forEach(function (e) {
+        ESTADOS_PEDIDO_GRAPHQL.forEach(function (e) {
           var opt = crearNodo('option', null, e);
           opt.value = e;
           if (e === p.estado) opt.selected = true;
@@ -561,64 +566,95 @@
   }
 
   function cargarPedidos() {
-    api('/pedidos').then(function (resp) {
-      var pedidos = (resp && resp.data && resp.data.pedidos) || [];
-      renderTablaPedidos($('#tabla-pedidos'), pedidos, true);
-      renderTablaPedidos($('#tabla-ultimos'), pedidos.slice(0, 5), false);
-    });
+    return gql(OP_PEDIDOS_ADMIN)
+      .then(function (data) {
+        var pedidos = (data && data.pedidos) || [];
+        renderTablaPedidos($('#tabla-pedidos'), pedidos, true);
+        renderTablaPedidos($('#tabla-ultimos'), pedidos.slice(0, 5), false);
+      })
+      .catch(function (err) {
+        feedback(
+          $('#pedidos-feedback'),
+          'No se pudieron cargar los pedidos: ' + ((err && err.message) || 'error desconocido'),
+          false,
+        );
+      });
   }
 
   function cambiarEstado(evento) {
     var select = evento.target.closest('.sel-estado');
     if (!select) return;
     var id = select.getAttribute('data-pedido');
-    patchJSON('/pedidos/' + id + '/estado', { estado: select.value }).then(function (resp) {
-      if (!resp.ok) {
-        alert('No se pudo cambiar el estado: ' + (resp.data.error || 'error'));
-      }
-      cargarPedidos();
-    });
-  }
+    var caja = $('#pedidos-feedback');
 
-  function cargarProductos() {
-    api('/productos').then(function (resp) {
-      var productos = (resp && resp.data && resp.data.productos) || [];
-      productosCache = {};
-      var tabla = $('#tabla-productos');
-      if (!tabla) return;
-
-      var thead = crearEncabezadoTabla([
-        { texto: '#' },
-        { texto: 'Nombre' },
-        { texto: 'Tipo' },
-        { texto: 'Origen' },
-        { texto: 'Precio', clase: 'num' },
-        { texto: 'Acciones' },
-      ]);
-      var tbody = document.createElement('tbody');
-
-      productos.forEach(function (p) {
-        productosCache[p.id] = p;
-        var tr = document.createElement('tr');
-        tr.appendChild(crearCelda('td', p.id));
-        tr.appendChild(crearCelda('td', p.nombre));
-        tr.appendChild(crearCelda('td', p.tipo));
-        tr.appendChild(crearCelda('td', p.variedad || '—'));
-        tr.appendChild(crearCelda('td', money(p.precio), 'num'));
-
-        var tdAcc = document.createElement('td');
-        var btn = crearNodo('button', 'link-danger', 'Borrar');
-        btn.type = 'button';
-        btn.setAttribute('data-borrar', String(p.id));
-        tdAcc.appendChild(btn);
-        tr.appendChild(tdAcc);
-
-        tbody.appendChild(tr);
+    gql(OP_CAMBIAR_ESTADO_PEDIDO, { id: String(id), estado: select.value })
+      .then(function () {
+        feedback(caja, 'Estado del pedido actualizado.', true);
+        return cargarPedidos();
+      })
+      .catch(function (err) {
+        feedback(
+          caja,
+          'No se pudo cambiar el estado: ' + ((err && err.message) || 'error desconocido'),
+          false,
+        );
+        return cargarPedidos();
       });
-
-      tabla.replaceChildren(thead, tbody);
-    });
   }
+
+  /* ------------------------------------------------------------- productos */
+  function cargarProductos() {
+    return gql(OP_PRODUCTOS_ADMIN)
+      .then(function (data) {
+        var productos = (data && data.productos) || [];
+        productosCache = {};
+        var tabla = $('#tabla-productos');
+        if (!tabla) return;
+
+        var thead = crearEncabezadoTabla([
+          { texto: '#' },
+          { texto: 'Nombre' },
+          { texto: 'Tipo' },
+          { texto: 'Origen' },
+          { texto: 'Precio', clase: 'num' },
+          { texto: 'Acciones' },
+        ]);
+        var tbody = document.createElement('tbody');
+
+        productos.forEach(function (p) {
+          productosCache[p.id] = p;
+          var tr = document.createElement('tr');
+          tr.appendChild(crearCelda('td', p.id));
+          tr.appendChild(crearCelda('td', p.nombre));
+          tr.appendChild(crearCelda('td', p.tipo));
+          tr.appendChild(crearCelda('td', p.variedad || '—'));
+          tr.appendChild(crearCelda('td', money(p.precio), 'num'));
+
+          var tdAcc = document.createElement('td');
+          var btn = crearNodo('button', 'link-danger', 'Borrar');
+          btn.type = 'button';
+          btn.setAttribute('data-borrar', String(p.id));
+          tdAcc.appendChild(btn);
+          tr.appendChild(tdAcc);
+
+          tbody.appendChild(tr);
+        });
+
+        tabla.replaceChildren(thead, tbody);
+      })
+      .catch(function (err) {
+        feedback(
+          $('#producto-feedback'),
+          'No se pudieron cargar los productos: ' + ((err && err.message) || 'error desconocido'),
+          false,
+        );
+      });
+  }
+
+  /* =========================================================================
+     Operaciones administrativas heredadas del TP4 sin mutación en el contrato
+     GraphQL de las 10 funcionalidades (ABM de productos y cambio de contraseña).
+     ========================================================================= */
 
   function guardarProducto(evento) {
     evento.preventDefault();

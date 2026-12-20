@@ -26,31 +26,43 @@ import path from 'path';
 const RAIZ = path.join(__dirname, '..');
 
 /** Un ítem de la planilla de seguridad. */
-interface Control {
+export interface Control {
   id: string;
   categoria: string;
   titulo: string;
   detalle: string;
   /** 'ausente': el patrón NO debe aparecer · 'presente': el patrón debe aparecer. */
   tipo: 'ausente' | 'presente';
-  /** Archivos o carpetas (relativos a la raíz del proyecto) a revisar. */
+  /** Archivos o carpetas (relativos a la raíz del proyecto o rutas absolutas) a revisar. */
   archivos: string[];
   patron: RegExp;
-  /** Si el archivo coincide con esta expresión, se saltea. */
+  /** Patrones adicionales que también deben cumplirse (todos en 'presente', ninguno en 'ausente'). */
+  patronesRequeridos?: RegExp[];
+  /** Si el contenido del archivo coincide con esta expresión, se saltea. */
   excepcion?: RegExp;
+  /** Si la ruta relativa o absoluta del archivo coincide con esta expresión, se saltea. */
+  excepcionRuta?: RegExp;
   critico: boolean;
 }
 
-interface Hallazgo {
+export interface Hallazgo {
   archivo: string;
   linea: number;
   frase: string;
 }
 
-interface Resultado {
+export interface Resultado {
   ok: boolean;
   resumen: string;
   ejemplos: string[];
+}
+
+export interface ResumenEvaluacion {
+  criticosTotales: number;
+  criticosAprobados: number;
+  criticosFallados: number;
+  avisos: number;
+  resultados: Array<{ control: Control; resultado: Resultado }>;
 }
 
 /* ============================== utilidades ============================== */
@@ -67,8 +79,8 @@ function enmascararComentarios(texto: string): string {
 }
 
 /** Devuelve la lista de archivos de una ruta (archivo o carpeta). */
-function listarArchivos(rel: string): string[] {
-  const absoluto = path.join(RAIZ, rel);
+function listarArchivos(rel: string, raiz: string): string[] {
+  const absoluto = path.isAbsolute(rel) ? rel : path.join(raiz, rel);
   if (!fs.existsSync(absoluto)) return [];
   if (fs.statSync(absoluto).isFile()) return [absoluto];
 
@@ -88,13 +100,13 @@ function listarArchivos(rel: string): string[] {
 }
 
 /** Busca un patrón en un archivo y devuelve el primer hallazgo. */
-function buscarEnArchivo(rutaAbsoluta: string, patron: RegExp): Hallazgo | null {
+function buscarEnArchivo(rutaAbsoluta: string, patron: RegExp, raiz: string): Hallazgo | null {
   const texto = enmascararComentarios(fs.readFileSync(rutaAbsoluta, 'utf8'));
   const m = patron.exec(texto);
   if (!m) return null;
   const linea = texto.slice(0, m.index).split(/\r?\n/).length;
   return {
-    archivo: path.relative(RAIZ, rutaAbsoluta),
+    archivo: path.relative(raiz, rutaAbsoluta),
     linea,
     frase: m[0].replace(/\s+/g, ' ').trim().slice(0, 90),
   };
@@ -102,7 +114,7 @@ function buscarEnArchivo(rutaAbsoluta: string, patron: RegExp): Hallazgo | null 
 
 /* ============================== controles ============================== */
 
-const CONTROLES: Control[] = [
+export const CONTROLES: Control[] = [
   // -------------------------------------------------------------------------
   // 1. INYECCIÓN SQL
   // -------------------------------------------------------------------------
@@ -114,7 +126,7 @@ const CONTROLES: Control[] = [
       'No debe aparecer SQL con ${...} dentro. Usar consultas parametrizadas ($1, $2, ...) y valores por separado. ' +
       'Excepción: la lista de columnas de un UPDATE puede armarse con .join() si cada campo sale de una lista blanca.',
     tipo: 'ausente',
-    archivos: ['src/services', 'src/routes'],
+    archivos: ['src/services', 'src/routes', 'src/graphql'],
     // Las palabras clave van con \b para no confundir "AND" dentro de "randomUUID"
     // y la excepción de .join() cubre las listas de columnas con lista blanca.
     patron:
@@ -185,10 +197,11 @@ const CONTROLES: Control[] = [
     categoria: 'XSS',
     titulo: 'Los mensajes de error del servidor no reflejan la entrada',
     detalle:
-      'Un mensaje de error que incluye lo que mandó el cliente es un vector de XSS reflejado. Usar mensajes genéricos.',
+      'Un mensaje de error que incluye lo que mandó el cliente es un vector de XSS reflejado. Usar mensajes genéricos o constantes internas.',
     tipo: 'ausente',
-    archivos: ['src/routes', 'src/middleware'],
-    patron: /error\s*:\s*`[^`]*\$\{/,
+    archivos: ['src/routes', 'src/middleware', 'src/graphql'],
+    // Permite interpolar únicamente constantes internas en MAYÚSCULAS (ej. ${MAX_LIMIT_PAGINACION}).
+    patron: /error\s*:\s*`[^`]*\$\{(?![A-Z][A-Z0-9_]*\})/,
     critico: true,
   },
   {
@@ -303,7 +316,7 @@ const CONTROLES: Control[] = [
     detalle:
       'Validar la extensión contra una lista blanca y comprobar el tipo MIME real del archivo.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/routes/imagenes.routes.ts', 'src/routes/admin.routes.ts'],
     patron: /extname|mime|extension|extensiones/i,
     critico: true,
   },
@@ -313,7 +326,7 @@ const CONTROLES: Control[] = [
     titulo: 'La carga de archivos limita el tamaño',
     detalle: 'Verificar el tamaño del archivo antes de escribirlo en disco.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/routes/imagenes.routes.ts', 'src/routes/admin.routes.ts'],
     patron: /statSync|\.size\s*[<>=]|\.length\s*[<>]|MAX_SIZE|TAMANO_MAX|SIZE_MAX|LIMITE_SIZE/i,
     critico: true,
   },
@@ -324,7 +337,7 @@ const CONTROLES: Control[] = [
     detalle:
       'El manejador de errores debe responder con un mensaje genérico y dejar el detalle real en el log del servidor.',
     tipo: 'ausente',
-    archivos: ['src/middleware/errores.ts', 'src/app.ts'],
+    archivos: ['src/middleware/errores.ts', 'src/app.ts', 'src/graphql/seguridad.ts'],
     patron: /stack\s*:\s*(err|error)\.stack/,
     critico: true,
   },
@@ -443,7 +456,7 @@ const CONTROLES: Control[] = [
     detalle:
       'Al cerrar sesión hay que borrar la sesión del almacén del servidor, no sólo la cookie del navegador.',
     tipo: 'presente',
-    archivos: ['src/routes/auth.routes.ts'],
+    archivos: ['src/routes/auth.routes.ts', 'src/graphql/resolvers/mutation.resolver.ts'],
     patron: /destruirSesion\s*\(|borrarSesion\s*\(|eliminarSesion\s*\(|sesiones\.delete\s*\(/,
     critico: true,
   },
@@ -454,7 +467,7 @@ const CONTROLES: Control[] = [
     detalle:
       'No distinguir entre "usuario inexistente" y "contraseña incorrecta": responder siempre lo mismo.',
     tipo: 'ausente',
-    archivos: ['src/routes/auth.routes.ts'],
+    archivos: ['src/routes/auth.routes.ts', 'src/graphql/resolvers/mutation.resolver.ts'],
     patron: /no existe en el sistema|La contraseña es incorrecta|contraseña incorrecta/i,
     critico: true,
   },
@@ -472,12 +485,12 @@ const CONTROLES: Control[] = [
   {
     id: 'AUTH-14',
     categoria: 'Autenticación y sesiones',
-    titulo: 'Las rutas de administración exigen el rol admin',
+    titulo: 'Las rutas y resolvers de administración exigen el rol admin',
     detalle:
-      'Aplicar requiereRol("admin") a las rutas de administración: si no, cualquiera autenticado (incluso con rol "cliente") entra al panel.',
+      'Aplicar requiereRol("admin") / exigirRol(contexto, ["admin"]) a las rutas y resolvers de administración.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
-    patron: /requiereRol\s*\(/,
+    archivos: ['src/routes/admin.routes.ts', 'src/graphql/resolvers'],
+    patron: /requiereRol\s*\(|exigirRol\s*\(/,
     critico: true,
   },
   {
@@ -512,7 +525,7 @@ const CONTROLES: Control[] = [
     titulo: 'El comando se ejecuta sin shell y con argumentos separados',
     detalle: 'Usar spawn("ping", ["-c", "3", host], { shell: false }).',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/services/conexion.service.ts', 'src/routes/admin.routes.ts'],
     patron: /spawn\s*\(|execFile\s*\(/,
     critico: true,
   },
@@ -523,7 +536,7 @@ const CONTROLES: Control[] = [
     detalle:
       'Sólo se permite consultar a los servidores de proveedor conocidos: el resto se rechaza.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/services/conexion.service.ts', 'src/routes/admin.routes.ts'],
     patron: /whitelist|lista blanca|permitidos|HOSTS|validos/i,
     critico: true,
   },
@@ -583,12 +596,162 @@ const CONTROLES: Control[] = [
     patron: /^\s*USER\s+\w+/m,
     critico: false,
   },
+
+  // -------------------------------------------------------------------------
+  // 8. SEGURIDAD GRAPHQL (FALLAS 25 A 32 Y REGLAS DE ARQUITECTURA)
+  // -------------------------------------------------------------------------
+  {
+    id: 'GQL-01',
+    categoria: 'Seguridad GraphQL',
+    titulo: 'Introspección y landing page deshabilitadas en producción (Falla 25)',
+    detalle:
+      'Configurar introspection: !produccion y ApolloServerPluginLandingPageDisabled() en src/graphql/servidor.ts.',
+    tipo: 'presente',
+    archivos: ['src/graphql/servidor.ts'],
+    patron: /introspection\s*:\s*!produccion/,
+    patronesRequeridos: [/ApolloServerPluginLandingPageDisabled/],
+    critico: true,
+  },
+  {
+    id: 'GQL-02',
+    categoria: 'Seguridad GraphQL',
+    titulo: 'Límite de alias por operación registrado en validación (Falla 26)',
+    detalle:
+      'Definir MAX_ALIAS_POR_OPERACION y registrar crearReglaLimiteAlias() en src/graphql/seguridad.ts.',
+    tipo: 'presente',
+    archivos: ['src/graphql/seguridad.ts'],
+    patron: /crearReglaLimiteAlias/,
+    patronesRequeridos: [/MAX_ALIAS_POR_OPERACION/],
+    critico: true,
+  },
+  {
+    id: 'GQL-03',
+    categoria: 'Seguridad GraphQL',
+    titulo: 'Rate limit contado por intento de login en Mutation.login (Falla 26)',
+    detalle:
+      'Consultar estaBloqueadoLogin() y registrar fallos con registrarIntentoFallidoLogin() en mutation.resolver.ts.',
+    tipo: 'presente',
+    archivos: ['src/graphql/resolvers/mutation.resolver.ts'],
+    patron: /estaBloqueadoLogin\s*\(/,
+    patronesRequeridos: [/registrarIntentoFallidoLogin\s*\(/],
+    critico: true,
+  },
+  {
+    id: 'GQL-04',
+    categoria: 'Seguridad GraphQL',
+    titulo: 'Límite de profundidad máximo 6 con graphql-depth-limit (Falla 27)',
+    detalle:
+      'Configurar depthLimit(MAX_PROFUNDIDAD_OPERACION) con tope <= 6 en src/graphql/seguridad.ts.',
+    tipo: 'presente',
+    archivos: ['src/graphql/seguridad.ts'],
+    patron: /depthLimit\s*\(/,
+    patronesRequeridos: [/MAX_PROFUNDIDAD_OPERACION\s*=\s*[1-6]\b/],
+    critico: true,
+  },
+  {
+    id: 'GQL-05',
+    categoria: 'Seguridad GraphQL',
+    titulo: 'Límite de costo por operación y paginación acotada (Falla 28)',
+    detalle:
+      'Implementar crearReglaLimiteCosto() con MAX_COSTO_OPERACION y MAX_LIMIT_PAGINACION en src/graphql/seguridad.ts.',
+    tipo: 'presente',
+    archivos: ['src/graphql/seguridad.ts'],
+    patron: /crearReglaLimiteCosto/,
+    patronesRequeridos: [/MAX_COSTO_OPERACION/, /MAX_LIMIT_PAGINACION/],
+    critico: true,
+  },
+  {
+    id: 'GQL-06',
+    categoria: 'Seguridad GraphQL',
+    titulo: 'Batching HTTP deshabilitado explícitamente en Apollo Server (Falla 29)',
+    detalle: 'Configurar allowBatchedHttpRequests: false en src/graphql/servidor.ts.',
+    tipo: 'presente',
+    archivos: ['src/graphql/servidor.ts'],
+    patron: /allowBatchedHttpRequests\s*:\s*false/,
+    critico: true,
+  },
+  {
+    id: 'GQL-07',
+    categoria: 'Seguridad GraphQL',
+    titulo: 'Autorización por campo aplicada en Mesa.pedidos (Falla 30)',
+    detalle: 'Validar sesión y rol permitido con exigirRol() en src/graphql/resolvers/mesa.resolver.ts.',
+    tipo: 'presente',
+    archivos: ['src/graphql/resolvers/mesa.resolver.ts'],
+    patron: /exigirRol\s*\(/,
+    critico: true,
+  },
+  {
+    id: 'GQL-08',
+    categoria: 'Seguridad GraphQL',
+    titulo: 'Sugerencias y detalles de esquema deshabilitados en producción (Falla 31)',
+    detalle:
+      'Registrar ApolloServerPluginDisableSuggestions() y hideSchemaDetailsFromClientErrors: produccion en servidor.ts.',
+    tipo: 'presente',
+    archivos: ['src/graphql/servidor.ts'],
+    patron: /ApolloServerPluginDisableSuggestions/,
+    patronesRequeridos: [/hideSchemaDetailsFromClientErrors\s*:\s*produccion/],
+    critico: true,
+  },
+  {
+    id: 'GQL-09',
+    categoria: 'Seguridad GraphQL',
+    titulo: 'Límite de body (100kb), CSRF y bloqueo de mutaciones por GET en /graphql (Falla 32)',
+    detalle:
+      'Aplicar express.json({ limit: "100kb" }), verificarCsrf y rechazo de mutaciones GET en src/app.ts.',
+    tipo: 'presente',
+    archivos: ['src/app.ts'],
+    patron: /limit\s*:\s*['"]100kb['"]/,
+    patronesRequeridos: [/verificarCsrf/, /req\.method\s*===\s*['"]GET['"]/],
+    critico: true,
+  },
+  {
+    id: 'GQL-10',
+    categoria: 'Seguridad GraphQL',
+    titulo: 'Apollo Server con csrfPrevention activo y sin stacktraces',
+    detalle:
+      'Configurar csrfPrevention: true e includeStacktraceInErrorResponses: false en src/graphql/servidor.ts.',
+    tipo: 'presente',
+    archivos: ['src/graphql/servidor.ts'],
+    patron: /csrfPrevention\s*:\s*true/,
+    patronesRequeridos: [/includeStacktraceInErrorResponses\s*:\s*false/],
+    critico: true,
+  },
+  {
+    id: 'GQL-11',
+    categoria: 'Seguridad GraphQL',
+    titulo: 'TypeScript estricto sin uso de any en src/',
+    detalle:
+      'Evitar anotaciones o casts : any, as any o <any> en el código fuente (AGENTS.md).',
+    tipo: 'ausente',
+    archivos: ['src'],
+    excepcionRuta: /(?:^|[\\/])generados(?:[\\/]|$)/,
+    patron: /:\s*any\b|\bas\s+any\b|<any>/,
+    critico: true,
+  },
+  {
+    id: 'GQL-12',
+    categoria: 'Seguridad GraphQL',
+    titulo: 'Validación Zod en resolvers, DataLoader por petición y cliente GraphQL seguro',
+    detalle:
+      'Usar validarConZod() en resolvers, DataLoader en src/graphql/loaders.ts y cabeceras CSRF/preflight + operationName en graphql.js.',
+    tipo: 'presente',
+    archivos: ['src/graphql/resolvers', 'src/graphql/loaders.ts', 'src/public/js/graphql.js'],
+    patron: /\bvalidarConZod\s*\(/,
+    patronesRequeridos: [/\bnew\s+DataLoader\b/, /Apollo-Require-Preflight/, /X-CSRF-Token/, /operationName/],
+    critico: true,
+  },
 ];
 
 /* ============================== evaluación ============================== */
 
-function evaluar(control: Control): Resultado {
-  const archivos = control.archivos.flatMap(listarArchivos);
+export function evaluar(control: Control, raiz = RAIZ): Resultado {
+  const archivos = control.archivos
+    .flatMap((rel) => listarArchivos(rel, raiz))
+    .filter((absoluto) => {
+      if (!control.excepcionRuta) return true;
+      const relativa = path.relative(raiz, absoluto);
+      return !control.excepcionRuta.test(relativa) && !control.excepcionRuta.test(absoluto);
+    });
   const hallazgos: Hallazgo[] = [];
 
   // Si el archivo a revisar no existe, el control NO puede darse por
@@ -601,16 +764,25 @@ function evaluar(control: Control): Resultado {
     };
   }
 
-  for (const absoluto of archivos) {
-    if (control.excepcion) {
-      const textoCompleto = fs.readFileSync(absoluto, 'utf8');
-      if (control.excepcion.test(textoCompleto)) continue;
-    }
-    const hallazgo = buscarEnArchivo(absoluto, control.patron);
-    if (hallazgo) hallazgos.push(hallazgo);
-  }
+  const archivosElegibles = archivos.filter((absoluto) => {
+    if (!control.excepcion) return true;
+    const textoCompleto = fs.readFileSync(absoluto, 'utf8');
+    return !control.excepcion.test(textoCompleto);
+  });
+
+  const patrones = [control.patron, ...(control.patronesRequeridos ?? [])];
 
   if (control.tipo === 'ausente') {
+    for (const absoluto of archivosElegibles) {
+      for (const patron of patrones) {
+        const hallazgo = buscarEnArchivo(absoluto, patron, raiz);
+        if (hallazgo) {
+          hallazgos.push(hallazgo);
+          break;
+        }
+      }
+    }
+
     return {
       ok: hallazgos.length === 0,
       resumen: hallazgos.length
@@ -620,12 +792,52 @@ function evaluar(control: Control): Resultado {
     };
   }
 
+  let patronesCumplidos = 0;
+  for (const patron of patrones) {
+    let encontrado: Hallazgo | null = null;
+    for (const absoluto of archivosElegibles) {
+      encontrado = buscarEnArchivo(absoluto, patron, raiz);
+      if (encontrado) break;
+    }
+    if (encontrado) {
+      patronesCumplidos += 1;
+      hallazgos.push(encontrado);
+    }
+  }
+
+  const ok = patronesCumplidos === patrones.length;
   return {
-    ok: hallazgos.length > 0,
-    resumen: hallazgos.length
+    ok,
+    resumen: ok
       ? 'implementado en ' + hallazgos.map((h) => `${h.archivo}:${h.linea}`).join(', ')
-      : 'no se encontró la implementación',
+      : `no se encontró la implementación completa (${patronesCumplidos}/${patrones.length} requisitos)`,
     ejemplos: [],
+  };
+}
+
+export function evaluarTodos(raiz = RAIZ): ResumenEvaluacion {
+  let criticosFallados = 0;
+  let criticosTotales = 0;
+  let avisos = 0;
+  const resultados: Array<{ control: Control; resultado: Resultado }> = [];
+
+  for (const control of CONTROLES) {
+    const resultado = evaluar(control, raiz);
+    resultados.push({ control, resultado });
+    if (control.critico) {
+      criticosTotales += 1;
+      if (!resultado.ok) criticosFallados += 1;
+    } else if (!resultado.ok) {
+      avisos += 1;
+    }
+  }
+
+  return {
+    criticosTotales,
+    criticosAprobados: criticosTotales - criticosFallados,
+    criticosFallados,
+    avisos,
+    resultados,
   };
 }
 
@@ -635,34 +847,25 @@ function color(texto: string, codigo: string): string {
   return process.stdout.isTTY ? `\x1b[${codigo}m${texto}\x1b[0m` : texto;
 }
 
-function imprimir(): void {
+export function imprimir(): void {
   console.log('');
   console.log(color('  CHECKLIST DE SEGURIDAD — CAFETERÍA ORIGEN', '1;33'));
   console.log(color('  ────────────────────────────────────────────────────────────', '33'));
   console.log('');
 
+  const resumen = evaluarTodos();
   const categorias: string[] = [];
-  for (const control of CONTROLES) {
+  for (const { control } of resumen.resultados) {
     if (!categorias.includes(control.categoria)) categorias.push(control.categoria);
   }
-
-  let criticosFallados = 0;
-  let criticosTotales = 0;
-  let avisos = 0;
 
   for (const categoria of categorias) {
     console.log(color(`  ${categoria.toUpperCase()}`, '1'));
 
-    for (const control of CONTROLES.filter((c) => c.categoria === categoria)) {
-      const r = evaluar(control);
+    for (const { control, resultado: r } of resumen.resultados.filter(
+      (item) => item.control.categoria === categoria,
+    )) {
       const icono = r.ok ? color('✔', '32') : control.critico ? color('✘', '31') : color('○', '33');
-
-      if (control.critico) {
-        criticosTotales += 1;
-        if (!r.ok) criticosFallados += 1;
-      } else if (!r.ok) {
-        avisos += 1;
-      }
 
       console.log(`    ${icono} ${control.id.padEnd(9)} ${control.titulo}`);
 
@@ -675,25 +878,45 @@ function imprimir(): void {
     console.log('');
   }
 
-  const aprobados = criticosTotales - criticosFallados;
   console.log(color('  ────────────────────────────────────────────────────────────', '33'));
 
-  if (criticosFallados === 0) {
-    console.log(color(`  ✔ Todos los controles críticos están cubiertos (${aprobados}/${criticosTotales}).`, '32'));
+  if (resumen.criticosFallados === 0) {
+    console.log(
+      color(
+        `  ✔ Todos los controles críticos están cubiertos (${resumen.criticosAprobados}/${resumen.criticosTotales}).`,
+        '32',
+      ),
+    );
   } else {
     console.log(
-      color(`  ✘ Faltan ${criticosFallados} control(es) crítico(s): ${aprobados}/${criticosTotales}.`, '31')
+      color(
+        `  ✘ Faltan ${resumen.criticosFallados} control(es) crítico(s): ${resumen.criticosAprobados}/${resumen.criticosTotales}.`,
+        '31',
+      ),
     );
   }
-  if (avisos > 0) {
-    console.log(color(`  ○ ${avisos} control(es) recomendado(s) pendientes.`, '33'));
+  if (resumen.avisos > 0) {
+    console.log(color(`  ○ ${resumen.avisos} control(es) recomendado(s) pendientes.`, '33'));
   }
   console.log('');
   console.log(color('  Recordá: este script sólo analiza el código. No explotás nada,', '90'));
   console.log(color('  observás los síntomas desde la interfaz y recién ahí corregís.', '90'));
   console.log('');
 
-  if (criticosFallados > 0) process.exitCode = 1;
+  if (resumen.criticosFallados > 0) process.exitCode = 1;
 }
 
-imprimir();
+function normalizarRutaComparacion(ruta: string): string {
+  const resuelta = path.resolve(ruta);
+  return process.platform === 'win32' ? resuelta.toLowerCase() : resuelta;
+}
+
+function esEjecucionDirecta(): boolean {
+  const entrada = process.argv[1];
+  if (!entrada) return false;
+  return normalizarRutaComparacion(entrada) === normalizarRutaComparacion(__filename);
+}
+
+if (esEjecucionDirecta()) {
+  imprimir();
+}
