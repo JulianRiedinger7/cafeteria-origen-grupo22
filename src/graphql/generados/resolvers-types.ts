@@ -1,5 +1,5 @@
 import type { GraphQLResolveInfo } from 'graphql';
-import type { MesaPadreGraphql, PedidoPadreGraphql } from '../mappers/pedido.mapper';
+import type { MesaPadreGraphql, PedidoPadreGraphql, ItemPedidoPadreGraphql } from '../mappers/pedido.mapper';
 import type { ContextoGraphQL } from '../contexto';
 export type Maybe<T> = T | null | undefined;
 export type InputMaybe<T> = T | null | undefined;
@@ -306,7 +306,7 @@ export type ResolversTypes = {
   EstadoPedido: EstadoPedido;
   ID: ResolverTypeWrapper<Scalars['ID']['output']>;
   Int: ResolverTypeWrapper<Scalars['Int']['output']>;
-  ItemPedido: ResolverTypeWrapper<ItemPedido>;
+  ItemPedido: ResolverTypeWrapper<ItemPedidoPadreGraphql>;
   ItemPedidoInput: ItemPedidoInput;
   Mesa: ResolverTypeWrapper<MesaPadreGraphql>;
   Mutation: ResolverTypeWrapper<Record<PropertyKey, never>>;
@@ -327,7 +327,7 @@ export type ResolversParentTypes = {
   Boolean: Scalars['Boolean']['output'];
   ID: Scalars['ID']['output'];
   Int: Scalars['Int']['output'];
-  ItemPedido: ItemPedido;
+  ItemPedido: ItemPedidoPadreGraphql;
   ItemPedidoInput: ItemPedidoInput;
   Mesa: MesaPadreGraphql;
   Mutation: Record<PropertyKey, never>;

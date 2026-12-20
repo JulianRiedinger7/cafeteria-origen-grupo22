@@ -322,9 +322,98 @@ export async function obtenerPedidoPorId(id: number): Promise<PedidoDetalle | nu
   };
 }
 
+export interface PedidoItemBase {
+  id: number;
+  pedido_id: number;
+  producto_id: number;
+  cantidad: number;
+  precio_unitario: Numerico;
+}
+
+/** Carga en lote múltiples mesas por sus IDs (para DataLoader F10). */
+export async function obtenerMesasPorIds(
+  ids: readonly number[],
+): Promise<Map<number, Mesa>> {
+  const mapa = new Map<number, Mesa>();
+  if (ids.length === 0) return mapa;
+  const { rows } = await db.query<Mesa>(
+    'SELECT id, numero FROM mesas WHERE id = ANY($1::int[])',
+    [Array.from(new Set(ids))],
+  );
+  for (const fila of rows) {
+    mapa.set(fila.id, fila);
+  }
+  return mapa;
+}
+
+/** Carga en lote múltiples productos por sus IDs con precio calculado (para DataLoader F10). */
+export async function obtenerProductosPorIds(
+  ids: readonly number[],
+): Promise<Map<number, ProductoConPrecio>> {
+  const mapa = new Map<number, ProductoConPrecio>();
+  if (ids.length === 0) return mapa;
+  const { rows } = await db.query<Producto>(
+    'SELECT * FROM productos WHERE id = ANY($1::int[])',
+    [Array.from(new Set(ids))],
+  );
+  for (const fila of rows) {
+    mapa.set(fila.id, {
+      ...fila,
+      precio: calcularPrecio(fila),
+    });
+  }
+  return mapa;
+}
+
+/** Carga en lote los ítems de múltiples pedidos agrupados por `pedido_id` (para DataLoader F10). */
+export async function obtenerItemsPorPedidosIds(
+  pedidoIds: readonly number[],
+): Promise<Map<number, PedidoItemBase[]>> {
+  const mapa = new Map<number, PedidoItemBase[]>();
+  if (pedidoIds.length === 0) return mapa;
+  const { rows } = await db.query<PedidoItemBase>(
+    `SELECT id, pedido_id, producto_id, cantidad, precio_unitario
+       FROM pedido_items
+      WHERE pedido_id = ANY($1::int[])
+      ORDER BY id`,
+    [Array.from(new Set(pedidoIds))],
+  );
+  for (const fila of rows) {
+    const lista = mapa.get(fila.pedido_id) ?? [];
+    lista.push(fila);
+    mapa.set(fila.pedido_id, lista);
+  }
+  return mapa;
+}
+
 export interface FiltrosPedidos {
   mesaId?: number;
   estado?: string;
+}
+
+/** Lista pedidos (solo fila base) filtrando opcionalmente por `mesaId` y `estado` (F10). */
+export async function listarPedidosSinDetalle(
+  filtros: FiltrosPedidos = {},
+): Promise<Pedido[]> {
+  const condiciones: string[] = [];
+  const parametros: Array<number | string> = [];
+
+  if (filtros.mesaId !== undefined) {
+    parametros.push(filtros.mesaId);
+    condiciones.push(`mesa_id = $${parametros.length}`);
+  }
+  if (filtros.estado !== undefined) {
+    parametros.push(filtros.estado);
+    condiciones.push(`estado = $${parametros.length}`);
+  }
+
+  const sql =
+    'SELECT * FROM pedidos' +
+    (condiciones.length ? ` WHERE ${condiciones.join(' AND ')}` : '') +
+    ' ORDER BY id ASC';
+
+  const { rows } = await db.query<Pedido>(sql, parametros);
+  return rows;
 }
 
 /** Lista pedidos filtrando opcionalmente por `mesaId` y `estado` en orden FIFO (F6). */

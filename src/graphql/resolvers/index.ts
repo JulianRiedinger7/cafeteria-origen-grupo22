@@ -2,6 +2,7 @@ import type { Resolvers } from '../generados/resolvers-types';
 import { queryResolvers } from './query.resolver';
 import { mutationResolvers } from './mutation.resolver';
 import { pedidoResolvers } from './pedido.resolver';
+import { itemPedidoResolvers } from './itemPedido.resolver';
 import { mesaResolvers } from './mesa.resolver';
 
 /**
@@ -12,5 +13,6 @@ export const resolvers: Resolvers = {
   ...queryResolvers,
   ...mutationResolvers,
   ...pedidoResolvers,
+  ...itemPedidoResolvers,
   ...mesaResolvers,
 };
