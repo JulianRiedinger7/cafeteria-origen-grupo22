@@ -1122,3 +1122,145 @@ describe('Seguridad GraphQL · Falla 28 (Límite de costo y paginación con limi
     expect(res.body.errors).toBeUndefined();
   });
 });
+
+describe('Seguridad GraphQL · Falla 30 (Autorización por campo en Mesa.pedidos)', () => {
+  test('CA-1: anónimo no puede leer Mesa.pedidos navegando desde Query.pedido(id)', async () => {
+    await inicializarBase();
+    await sembrarDatosPrueba();
+    const { rows: mesas } = await (await import('../src/db')).query<{ id: number }>(
+      'SELECT id FROM mesas WHERE numero = 4',
+    );
+    const { rows: productos } = await (await import('../src/db')).query<{ id: number }>(
+      'SELECT id FROM productos LIMIT 1',
+    );
+
+    const p1 = await pedidos.crearPedido({
+      mesaId: mesas[0].id,
+      items: [{ productoId: productos[0].id, cantidad: 1 }],
+    });
+    await pedidos.crearPedido({
+      mesaId: mesas[0].id,
+      items: [{ productoId: productos[0].id, cantidad: 2 }],
+    });
+
+    const { app } = await crearAppGraphqlConOpciones({ produccion: false });
+    const res = await request(app)
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .set('Accept', 'application/json')
+      .set('Apollo-Require-Preflight', 'true')
+      .send({
+        operationName: 'PedidoMesaPedidos',
+        query:
+          'query PedidoMesaPedidos($id: ID!) { pedido(id: $id) { id mesa { numero pedidos { id estado total } } } }',
+        variables: { id: String(p1.pedido.id) },
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.errors?.[0]?.extensions?.code).toBe('UNAUTHENTICATED');
+    expect(res.body.data?.pedido?.mesa?.pedidos ?? null).toBeNull();
+  });
+
+  test('CA-2: usuario con rol cliente recibe FORBIDDEN al solicitar Mesa.pedidos', async () => {
+    const { rows: mesas } = await (await import('../src/db')).query<{ id: number }>(
+      'SELECT id FROM mesas WHERE numero = 4',
+    );
+    const { rows: productos } = await (await import('../src/db')).query<{ id: number }>(
+      'SELECT id FROM productos LIMIT 1',
+    );
+    const p1 = await pedidos.crearPedido({
+      mesaId: mesas[0].id,
+      items: [{ productoId: productos[0].id, cantidad: 1 }],
+    });
+
+    const server = crearServidorApollo({ produccion: false });
+    servidoresAbiertos.push(server);
+
+    const resCliente = await server.executeOperation(
+      {
+        operationName: 'PedidoMesaPedidos',
+        query:
+          'query PedidoMesaPedidos($id: ID!) { pedido(id: $id) { id mesa { numero pedidos { id estado } } } }',
+        variables: { id: String(p1.pedido.id) },
+      },
+      {
+        contextValue: {
+          usuario: { id: 99, username: 'cliente_test', rol: 'cliente', nombre: 'Cliente' },
+          loaders: crearLoaders(),
+        },
+      },
+    );
+
+    expect(resCliente.body.kind).toBe('single');
+    if (resCliente.body.kind === 'single') {
+      expect(resCliente.body.singleResult.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    }
+  });
+
+  test('CA-3: personal autorizado accede a Mesa.pedidos y anónimo mantiene acceso a Pedido.mesa { id numero }', async () => {
+    const { rows: mesas } = await (await import('../src/db')).query<{ id: number }>(
+      'SELECT id FROM mesas WHERE numero = 4',
+    );
+    const { rows: productos } = await (await import('../src/db')).query<{ id: number }>(
+      'SELECT id FROM productos LIMIT 1',
+    );
+    const p1 = await pedidos.crearPedido({
+      mesaId: mesas[0].id,
+      items: [{ productoId: productos[0].id, cantidad: 1 }],
+    });
+
+    const server = crearServidorApollo({ produccion: false });
+    servidoresAbiertos.push(server);
+
+    const resBarista = await server.executeOperation<{
+      pedido: { id: string; mesa: { numero: number; pedidos: Array<{ id: string }> } | null } | null;
+    }>(
+      {
+        operationName: 'PedidoMesaPedidos',
+        query:
+          'query PedidoMesaPedidos($id: ID!) { pedido(id: $id) { id mesa { numero pedidos { id estado } } } }',
+        variables: { id: String(p1.pedido.id) },
+      },
+      {
+        contextValue: {
+          usuario: { id: 10, username: 'barista_test', rol: 'barista', nombre: 'Barista' },
+          loaders: crearLoaders(),
+        },
+      },
+    );
+
+    expect(resBarista.body.kind).toBe('single');
+    if (resBarista.body.kind === 'single') {
+      expect(resBarista.body.singleResult.errors).toBeUndefined();
+      expect(resBarista.body.singleResult.data?.pedido?.mesa?.pedidos.length).toBeGreaterThanOrEqual(
+        1,
+      );
+    }
+
+    const resAnonMesa = await server.executeOperation<{
+      pedido: { id: string; estado: string; mesa: { id: string; numero: number } | null } | null;
+    }>(
+      {
+        operationName: 'PedidoMesaBasica',
+        query:
+          'query PedidoMesaBasica($id: ID!) { pedido(id: $id) { id estado mesa { id numero } } }',
+        variables: { id: String(p1.pedido.id) },
+      },
+      {
+        contextValue: {
+          usuario: null,
+          loaders: crearLoaders(),
+        },
+      },
+    );
+
+    expect(resAnonMesa.body.kind).toBe('single');
+    if (resAnonMesa.body.kind === 'single') {
+      expect(resAnonMesa.body.singleResult.errors).toBeUndefined();
+      expect(resAnonMesa.body.singleResult.data?.pedido?.mesa).toEqual({
+        id: String(mesas[0].id),
+        numero: 4,
+      });
+    }
+  });
+});
